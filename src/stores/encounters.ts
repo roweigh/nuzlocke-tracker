@@ -201,6 +201,29 @@ export const useEncountersStore = defineStore('encounters', () => {
       ),
   )
 
+  /**
+   * Moves boxed pairs into the party in the given order (stopping when it's full). Each gets its
+   * own join time so the party slots keep that order. Returns how many were added.
+   */
+  function addToParty(slugs: string[]): number {
+    const now = Date.now()
+    let added = 0
+    for (const slug of slugs) {
+      const e = encounters.value[slug]
+      if (!e || placementOf(e) !== 'box' || !partyHasRoom()) continue
+      encounters.value[slug] = { ...e, placement: 'party', partySince: now + added }
+      added++
+    }
+    return added
+  }
+
+  /** Caught pairs in the box, in the order they were logged. */
+  const boxMembers = computed(() =>
+    Object.entries(encounters.value)
+      .filter(([, e]) => placementOf(e) === 'box')
+      .map(([slug, encounter]) => ({ slug, encounter })),
+  )
+
   return {
     encounters,
     get,
@@ -211,6 +234,8 @@ export const useEncountersStore = defineStore('encounters', () => {
     setPlacement,
     setOutcome,
     partyMembers,
+    boxMembers,
+    addToParty,
     partyBlockReason,
     partyTypeDuplicates,
     fillMissingTypes,

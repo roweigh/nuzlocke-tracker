@@ -159,6 +159,43 @@ describe('party / box', () => {
     expect(store.setPlacement('missing', 'box')).toBe(false)
   })
 
+  it('lists boxed pairs (caught, not in the party)', () => {
+    const store = useEncountersStore()
+    store.save('a', caught('box'))
+    store.save('b', caught('party'))
+    store.save('c', caught())
+    store.save('d', { ...caught('box'), status: 'fainted' })
+
+    expect(store.boxMembers.map((m) => m.slug)).toEqual(['a', 'c'])
+  })
+
+  describe('addToParty', () => {
+    it('adds boxed pairs in the given order', () => {
+      const store = useEncountersStore()
+      store.save('z', caught('box'))
+      store.save('a', caught('box'))
+      store.save('m', caught('box'))
+
+      expect(store.addToParty(['z', 'a'])).toBe(2)
+      // Selection order, not slug order.
+      expect(store.partyMembers.map((m) => m.slug)).toEqual(['z', 'a'])
+      expect(placementOf(store.get('m'))).toBe('box')
+    })
+
+    it('stops at the party limit and skips pairs that are not boxed', () => {
+      const store = useEncountersStore()
+      fillParty(store, PARTY_LIMIT - 1)
+      store.save('b1', caught('box'))
+      store.save('b2', caught('box'))
+      store.save('dead', { ...caught(), status: 'fainted' })
+
+      expect(store.addToParty(['dead', 'b1', 'b2'])).toBe(1)
+      expect(store.partyCount).toBe(PARTY_LIMIT)
+      expect(placementOf(store.get('b2'))).toBe('box')
+      expect(store.get('dead')?.status).toBe('fainted')
+    })
+  })
+
   describe('setOutcome', () => {
     it('kills a pair, dropping its party slot', () => {
       const store = useEncountersStore()

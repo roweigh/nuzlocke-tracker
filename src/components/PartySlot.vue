@@ -24,6 +24,9 @@ const props = defineProps<{
   tipSide?: 'left' | 'right'
 }>()
 
+/** Clicking the sprite: a filled slot moves its pair to the box; an empty one opens the box. */
+const emit = defineEmits<{ activate: [] }>()
+
 const tooltip = computed(() =>
   props.nickname ? `${props.nickname} (${species.value})` : species.value,
 )
@@ -82,7 +85,15 @@ const { types } = usePokemonTypes(() => props.pokemon?.speciesId)
         </li>
       </ul>
     </div>
-    <div class="sprite">
+    <div
+      class="sprite clickable"
+      role="button"
+      tabindex="0"
+      :aria-label="`Move ${name} to the box`"
+      @click="emit('activate')"
+      @keydown.enter.prevent="emit('activate')"
+      @keydown.space.prevent="emit('activate')"
+    >
       <PokemonSprite class="sprite-fill" :id="pokemon.speciesId" :shiny="pokemon.shiny" />
     </div>
     <div class="info">
@@ -91,7 +102,16 @@ const { types } = usePokemonTypes(() => props.pokemon?.speciesId)
     </div>
   </div>
   <div v-else class="slot empty">
-    <div class="sprite">
+    <div
+      class="sprite clickable"
+      role="button"
+      tabindex="0"
+      aria-label="Add a Pokémon from the box"
+      title="Add from the box"
+      @click="emit('activate')"
+      @keydown.enter.prevent="emit('activate')"
+      @keydown.space.prevent="emit('activate')"
+    >
       <svg class="pokeball" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
         <path :d="mdiPokeball" fill="currentColor" />
       </svg>
@@ -107,12 +127,43 @@ const { types } = usePokemonTypes(() => props.pokemon?.speciesId)
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.25rem;
+  gap: 0.1rem;
   height: 100%;
-  padding: 0.4rem;
+  /* Breathing room between stacked Pokémon; none at the sides, so sprites stay big. */
+  padding: 0.35rem 0;
   /* No card: sprites and text sit directly on the strip's background. */
   position: relative;
   text-align: center;
+}
+
+/* The sprite (or empty-slot Poké Ball) is the click target. On hover/focus it brightens only:
+   the artwork itself gets brighter and more vivid, with no glow, box or background. */
+.sprite.clickable {
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.sprite.clickable :deep(img),
+.sprite.clickable svg {
+  transition:
+    filter 0.12s ease,
+    opacity 0.12s ease;
+}
+
+.sprite.clickable:hover :deep(img),
+.sprite.clickable:focus-visible :deep(img) {
+  filter: brightness(1.2) saturate(1.4);
+}
+
+.empty .sprite.clickable:hover svg,
+.empty .sprite.clickable:focus-visible svg {
+  opacity: 0.5;
+}
+
+/* Keyboard focus still gets a visible ring. */
+.sprite.clickable:focus-visible {
+  outline: 2px solid hsla(160, 100%, 37%, 1);
+  outline-offset: -2px;
 }
 
 /* Dupe-type clause: warning triangle (MDI `mdiAlert`) in the top-right corner. */
@@ -216,9 +267,16 @@ const { types } = usePokemonTypes(() => props.pokemon?.speciesId)
   min-height: 0;
 }
 
-.sprite-fill {
+/* Sprites are 96×96 canvases with a wide transparent margin, so the image box bleeds past the
+   sprite area to draw the Pokémon itself larger. Tune with --sprite-bleed.
+   (`.sprite >` outranks PokemonSprite's own root rule, which would otherwise keep it
+   position: relative and shift it up-left instead of growing it.) */
+.sprite > .sprite-fill {
   position: absolute;
-  inset: 0;
+  inset: calc(-1 * var(--sprite-bleed, 18%));
+  display: block;
+  width: auto;
+  height: auto;
 }
 
 /* Empty slot: a faint flat Poké Ball, smaller than a sprite so it reads as a placeholder. */
@@ -245,6 +303,9 @@ const { types } = usePokemonTypes(() => props.pokemon?.speciesId)
 }
 
 .info {
+  /* Above any sprite overspill. */
+  position: relative;
+  z-index: 1;
   display: flex;
   flex: none;
   flex-direction: column;

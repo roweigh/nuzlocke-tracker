@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { formatSlug } from '@/api/pokeapi'
 import { PARTY_LIMIT, useEncountersStore } from '@/stores/encounters'
 import { useSettingsStore } from '@/stores/settings'
+import BoxPickerDialog from './BoxPickerDialog.vue'
 import PartySlot, { type Clash } from './PartySlot.vue'
 
 const props = defineProps<{
@@ -33,6 +34,19 @@ function clashFor(primaryType: string | undefined, ownSlug: string | undefined):
       }
     })
   return others.length ? { type: primaryType, others } : null
+}
+
+// --- Clicking slots: a Pokémon goes to the box; an empty slot opens the box to pick from ----
+const pickerOpen = ref(false)
+
+function onActivate(slug: string, filled: boolean) {
+  if (filled) store.setPlacement(slug, 'box')
+  else pickerOpen.value = true
+}
+
+function onAdd(slugs: string[]) {
+  store.addToParty(slugs)
+  pickerOpen.value = false
 }
 
 /** Exactly PARTY_LIMIT slots; slot i holds this player's Pokémon from the i-th party pair. */
@@ -66,9 +80,12 @@ const slots = computed(() =>
           :nickname="s.nickname"
           :clash="s.clash"
           :tip-side="player === 0 ? 'right' : 'left'"
+          @activate="onActivate(s.key, !!s.pokemon)"
         />
       </li>
     </ol>
+
+    <BoxPickerDialog v-if="pickerOpen" :player="player" @add="onAdd" @close="pickerOpen = false" />
   </aside>
 </template>
 
@@ -137,6 +154,8 @@ const slots = computed(() =>
     width: var(--party-strip-width);
     padding: 1rem 0.75rem;
     overflow-y: auto;
+    /* Big sprites bleed a little past their slots; never scroll sideways. */
+    overflow-x: hidden;
   }
 
   .party-strip.left {

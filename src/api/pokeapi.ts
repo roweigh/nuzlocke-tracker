@@ -247,6 +247,11 @@ export function spriteUrl(id: number, shiny = false): string {
   return shiny ? `${SPRITE_BASE}/shiny/${id}.png` : `${SPRITE_BASE}/${id}.png`
 }
 
+/** Small menu (party/box) icon for a Pokémon, from PokéAPI's sprite repo (Gen VII icons). */
+export function iconUrl(id: number): string {
+  return `${SPRITE_BASE}/versions/generation-vii/icons/${id}.png`
+}
+
 /** Extracts the numeric id from a resource URL like `.../location/346/`. */
 export function idFromUrl(url: string): number {
   const match = url.match(/\/(\d+)\/?$/)

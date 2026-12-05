@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia, type Pinia } from 'pinia'
 import PartyStrip from '../PartyStrip.vue'
+import BoxPickerDialog from '../BoxPickerDialog.vue'
 import { getPokemonTypes } from '@/api/pokeapi'
 import { useEncountersStore, type Encounter } from '@/stores/encounters'
 import { useSettingsStore } from '@/stores/settings'
@@ -133,6 +134,139 @@ describe('PartyStrip', () => {
 
     expect(wrapper.find('.type').exists()).toBe(false)
     expect(wrapper.findAll('li')[0]!.get('.name').text()).toBe('Twin')
+  })
+
+  describe('clicking slots', () => {
+    it('moves a clicked Pokémon (and its soul-link partner) to the box', async () => {
+      seedParty()
+      const left = mountStrip(0)
+      const right = mountStrip(1)
+      await flushPromises()
+      const store = useEncountersStore()
+
+      const sprite = left.findAll('li')[0]!.get('.sprite.clickable')
+      expect(sprite.attributes('role')).toBe('button')
+      expect(sprite.attributes('aria-label')).toBe('Move Twin to the box')
+
+      await sprite.trigger('click')
+      expect(store.get('unova-route-19')?.placement).toBe('box')
+      // Mr Mime's pair moves up into the first slot on both strips.
+      expect(left.findAll('li')[0]!.get('.name').text()).toBe('Mr Mime')
+      expect(right.findAll('li')[0]!.get('.name').text()).toBe('Patrat')
+      expect(store.partyCount).toBe(1)
+    })
+
+    it('boxes with the keyboard too', async () => {
+      seedParty()
+      const wrapper = mountStrip(0)
+      await wrapper.findAll('li')[0]!.get('.sprite.clickable').trigger('keydown', { key: 'Enter' })
+      expect(useEncountersStore().get('unova-route-19')?.placement).toBe('box')
+    })
+
+    const boxPair = (slug: string, nickname: string, id: number) =>
+      useEncountersStore().save(slug, {
+        nickname,
+        status: 'caught',
+        placement: 'box',
+        players: [
+          { species: 'patrat', speciesId: id },
+          { species: 'purrloin', speciesId: 509 },
+        ],
+      })
+
+    it('opens the box from an empty slot, multi-selects, and adds on confirm', async () => {
+      seedParty() // 2 in the party, "Boxy" (unova-route-4) in the box
+      boxPair('unova-route-5', 'Alpha', 504)
+      const wrapper = mountStrip(1)
+      await flushPromises()
+      const store = useEncountersStore()
+      expect(wrapper.findComponent(BoxPickerDialog).exists()).toBe(false)
+
+      const empty = wrapper.get('.slot.empty .sprite.clickable')
+      expect(empty.attributes('aria-label')).toBe('Add a Pokémon from the box')
+      await empty.trigger('click')
+
+      const dialog = wrapper.getComponent(BoxPickerDialog)
+      expect(dialog.get('h3').text()).toBe("Add to Sam's party")
+      const pairs = dialog.findAll('button.pair')
+      expect(pairs.map((p) => p.attributes('aria-label'))).toEqual([
+        'Select Boxy (Patrat / Patrat)',
+        'Select Alpha (Patrat / Purrloin)',
+      ])
+      // Menu icons (PokéAPI Gen VII icons), this player's Pokémon first.
+      expect(pairs[1]!.findAll('img').map((i) => i.attributes('src'))).toEqual([
+        expect.stringContaining('/versions/generation-vii/icons/509.png'),
+        expect.stringContaining('/versions/generation-vii/icons/504.png'),
+      ])
+
+      const confirm = dialog.get('button.confirm')
+      expect(confirm.attributes('disabled')).toBeDefined()
+      expect(dialog.get('.count').text()).toBe('0 selected · 4 free slots')
+
+      // Pick Alpha, then Boxy: selected (round highlight), nothing added yet.
+      await pairs[1]!.trigger('click')
+      await pairs[0]!.trigger('click')
+      expect(pairs.map((p) => p.attributes('aria-pressed'))).toEqual(['true', 'true'])
+      expect(pairs.every((p) => p.classes().includes('selected'))).toBe(true)
+      expect(store.partyCount).toBe(2)
+      expect(confirm.text()).toBe('Add 2 to party')
+      expect(dialog.get('.count').text()).toBe('2 selected · 4 free slots')
+
+      // Toggle Boxy off and on again: still in click order (Alpha first).
+      await pairs[0]!.trigger('click')
+      expect(confirm.text()).toBe('Add to party')
+      await pairs[0]!.trigger('click')
+
+      vi.setSystemTime(5000) // later than the seeded party (fake timers)
+      await confirm.trigger('click')
+      expect(wrapper.findComponent(BoxPickerDialog).exists()).toBe(false)
+      expect(store.partyMembers.map((m) => m.slug).slice(-2)).toEqual([
+        'unova-route-5',
+        'unova-route-4',
+      ])
+      expect(wrapper.findAll('.slot.filled')).toHaveLength(4)
+    })
+
+    it('stops selecting at the free party slots', async () => {
+      const store = useEncountersStore()
+      for (let i = 0; i < 5; i++) {
+        store.save(`slot-${i}`, pair(undefined, ['patrat', 504], ['purrloin', 509]))
+      }
+      boxPair('unova-route-4', 'One', 504)
+      boxPair('unova-route-5', 'Two', 504)
+      const wrapper = mountStrip(0)
+      await wrapper.get('.slot.empty .sprite.clickable').trigger('click')
+
+      const pairs = wrapper.getComponent(BoxPickerDialog).findAll('button.pair')
+      await pairs[0]!.trigger('click')
+      expect(pairs[1]!.attributes('disabled')).toBeDefined()
+      expect(pairs[1]!.attributes('title')).toBe('Party is full')
+      // The selected one can still be deselected.
+      expect(pairs[0]!.attributes('disabled')).toBeUndefined()
+    })
+
+    it('adds nothing on cancel', async () => {
+      seedParty()
+      const wrapper = mountStrip(0)
+      await wrapper.get('.slot.empty .sprite.clickable').trigger('click')
+      const dialog = wrapper.getComponent(BoxPickerDialog)
+      await dialog.get('button.pair').trigger('click')
+      await dialog.get('button.cancel').trigger('click')
+
+      expect(wrapper.findComponent(BoxPickerDialog).exists()).toBe(false)
+      expect(useEncountersStore().get('unova-route-4')?.placement).toBe('box')
+    })
+
+    it('says so when the box is empty, and closes on cancel', async () => {
+      const wrapper = mountStrip(0)
+      await wrapper.get('.slot.empty .sprite.clickable').trigger('click')
+
+      const dialog = wrapper.getComponent(BoxPickerDialog)
+      expect(dialog.text()).toContain('No Pokémon in the box.')
+      expect(dialog.find('button.confirm').exists()).toBe(false)
+      await dialog.get('button.cancel').trigger('click')
+      expect(wrapper.findComponent(BoxPickerDialog).exists()).toBe(false)
+    })
   })
 
   describe('dupe-type warning', () => {

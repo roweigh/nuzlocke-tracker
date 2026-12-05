@@ -12,6 +12,7 @@ import {
   idFromUrl,
   listSpecies,
   spriteUrl,
+  iconUrl,
 } from '../pokeapi'
 
 type FetchStub = (url: string) => Promise<unknown>
@@ -246,6 +247,12 @@ describe('getPokemonTypes', () => {
     await getPokemonTypes(504)
     await getPokemonTypes(504)
     expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('iconUrl', () => {
+  it('gives the Gen VII menu icon', () => {
+    expect(iconUrl(504)).toMatch(/\/sprites\/pokemon\/versions\/generation-vii\/icons\/504\.png$/)
   })
 })
 

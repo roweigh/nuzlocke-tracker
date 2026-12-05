@@ -4,6 +4,7 @@ import { createPinia } from 'pinia'
 import HomeView from '../HomeView.vue'
 import RunSettingsDialog from '@/components/RunSettingsDialog.vue'
 import RunStatsDialog from '@/components/RunStatsDialog.vue'
+import TeamSuggestDialog from '@/components/TeamSuggestDialog.vue'
 import { BASE_URL, clearCache } from '@/api/pokeapi'
 import { useSettingsStore } from '@/stores/settings'
 import { useEncountersStore } from '@/stores/encounters'
@@ -122,11 +123,24 @@ describe('HomeView', () => {
     // [ … ] [stats] [settings] at the end of the row.
     const actions = wrapper.get('.title-row').element.lastElementChild!
     expect(actions.classList.contains('title-actions')).toBe(true)
-    expect([...actions.children].map((b) => b.classList[1])).toEqual(['run-stats', 'run-settings'])
+    expect([...actions.children].map((b) => b.classList[1])).toEqual([
+      'suggest-team',
+      'run-stats',
+      'run-settings',
+    ])
     expect(wrapper.findComponent(RunSettingsDialog).exists()).toBe(false)
 
     await wrapper.get('button.run-settings').trigger('click')
     expect(wrapper.findComponent(RunSettingsDialog).exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('opens team suggestions from the people button', async () => {
+    const { wrapper } = await mountHome()
+    expect(wrapper.findComponent(TeamSuggestDialog).exists()).toBe(false)
+
+    await wrapper.get('button.suggest-team').trigger('click')
+    expect(wrapper.findComponent(TeamSuggestDialog).exists()).toBe(true)
     wrapper.unmount()
   })
 

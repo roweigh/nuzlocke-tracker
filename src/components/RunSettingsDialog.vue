@@ -14,6 +14,11 @@ const uid = useId()
 // Draft (applied on Save, discarded on Cancel).
 const soulLink = ref(settings.soulLink)
 const randomized = ref(settings.randomized)
+const teamRanking = ref(settings.teamRanking)
+const RANKINGS = [
+  { value: 'level', label: 'Highest level' },
+  { value: 'closest', label: 'Closest to party' },
+] as const
 const runName = ref(settings.runName)
 const names = ref<[string, string]>([...settings.playerNames])
 
@@ -34,6 +39,7 @@ function onSave() {
   settings.playerNames = [names.value[0], names.value[1]]
   settings.soulLink = soulLink.value
   settings.randomized = randomized.value
+  settings.teamRanking = teamRanking.value
   if (turningOff) encounters.clearPlayerTwo()
   emit('close')
 }
@@ -67,6 +73,17 @@ onMounted(() => dialog.value?.showModal())
           role="switch"
         />
       </label>
+
+      <fieldset class="ranking">
+        <legend class="label-strong">Team suggestions</legend>
+        <span class="muted">How Suggest team orders valid teams</span>
+        <div class="toggle">
+          <label v-for="r in RANKINGS" :key="r.value" :class="{ checked: teamRanking === r.value }">
+            <input v-model="teamRanking" type="radio" name="team-ranking" :value="r.value" />
+            {{ r.label }}
+          </label>
+        </div>
+      </fieldset>
 
       <label class="field">
         <span>Run name</span>
@@ -147,6 +164,62 @@ input:not([type='checkbox']) {
 .hint {
   font-size: 0.8rem;
   color: #d33;
+}
+
+/* Team suggestions: segmented toggle. */
+.ranking {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.toggle {
+  display: flex;
+  margin-top: 0.15rem;
+}
+
+.toggle label {
+  flex: 1;
+  position: relative;
+  padding: 0.35rem 0.75rem;
+  border: 1px solid var(--color-border);
+  background: var(--color-background-soft);
+  font-size: 0.9rem;
+  text-align: center;
+  cursor: pointer;
+  user-select: none;
+}
+
+.toggle label + label {
+  border-left: 0;
+}
+
+.toggle label:first-child {
+  border-radius: 6px 0 0 6px;
+}
+
+.toggle label:last-child {
+  border-radius: 0 6px 6px 0;
+}
+
+.toggle label.checked {
+  background: hsla(160, 100%, 30%, 1);
+  color: #fff;
+  font-weight: 600;
+}
+
+.toggle label:has(input:focus-visible) {
+  outline: 2px solid hsla(160, 100%, 37%, 1);
+  outline-offset: 2px;
+}
+
+.toggle input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .players {

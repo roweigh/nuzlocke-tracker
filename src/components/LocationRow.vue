@@ -30,6 +30,9 @@ const encounter = computed(() => store.get(props.slug))
 const placement = computed(() => placementOf(encounter.value))
 /** A fainted pair is dead: both sprites are shown in grayscale. */
 const dead = computed(() => encounter.value?.status === 'fainted')
+/** Missed: nothing was caught, so no header sprites; the panel sprites are grayed like a death. */
+const missed = computed(() => encounter.value?.status === 'missed')
+const grayscale = computed(() => dead.value || missed.value)
 /** Why this pair can't move to the party (full), or null. */
 const partyBlock = computed(() => store.partyBlockReason(props.slug))
 /** This run's Pokémon in the pair (just player 1's when not a soul link). */
@@ -46,12 +49,12 @@ const currentOutcome = computed<Outcome | undefined>(() =>
 
 const OUTCOMES: { outcome: Outcome; label: string; icon: string }[] = [
   { outcome: 'fainted', label: 'Kill', icon: mdiSkull },
-  { outcome: 'box', label: 'Add to box', icon: mdiPackageVariant },
   { outcome: 'party', label: 'Add to party', icon: mdiPokeball },
+  { outcome: 'box', label: 'Add to box', icon: mdiPackageVariant },
 ]
 
 /**
- * Box and Party are mutually exclusive: only the one that would move the pair is shown (a pair
+ * Party and Box are mutually exclusive: only the one that would move the pair is shown (a pair
  * in the party shows Box, a boxed pair shows Party). Not caught (fainted/missed) shows both.
  */
 const visibleOutcomes = computed(() => OUTCOMES.filter((o) => o.outcome !== placement.value))
@@ -177,7 +180,7 @@ function onSavePokemon(pokemon: PlayerPokemon) {
       <span class="side-left" aria-hidden="true" />
       <span class="name">{{ name }}</span>
       <span class="side-right">
-        <span v-if="encounter" class="sprites">
+        <span v-if="encounter && !missed" class="sprites">
           <template v-for="(p, i) in activePlayers" :key="i">
             <span v-if="p" class="mini-sprite"
               ><PokemonSprite :id="p.speciesId" :shiny="p.shiny" :dead="dead" :size="32"
@@ -216,7 +219,7 @@ function onSavePokemon(pokemon: PlayerPokemon) {
       <!-- [P1 sprite] [P1 info] · [shared: nickname] · [P2 info] [P2 sprite] -->
       <div class="pair-layout" :class="{ solo: !settings.soulLink }">
         <PanelMon
-          :dead="dead"
+          :dead="grayscale"
           :pokemon="encounter.players[0]"
           :culprit="encounter.faintedBy === 0"
           :player="settings.displayName(0)"
@@ -285,7 +288,7 @@ function onSavePokemon(pokemon: PlayerPokemon) {
 
         <PanelMon
           v-if="settings.soulLink"
-          :dead="dead"
+          :dead="grayscale"
           :pokemon="encounter.players[1]"
           :culprit="encounter.faintedBy === 1"
           :player="settings.displayName(1)"
@@ -465,7 +468,6 @@ button:focus-visible {
   opacity: 0.4;
   cursor: not-allowed;
 }
-
 .toggle {
   display: inline-flex;
   align-items: center;

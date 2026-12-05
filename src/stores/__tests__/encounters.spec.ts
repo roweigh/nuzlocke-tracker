@@ -227,6 +227,22 @@ describe('party / box', () => {
     expect(store.boxMembers.map((m) => m.slug)).toEqual(['a', 'c'])
   })
 
+  describe('setParty', () => {
+    it('makes exactly these pairs the party, in order, and boxes the rest', () => {
+      const store = useEncountersStore()
+      store.save('p1', caught('party'))
+      store.save('p2', caught('party'))
+      store.save('b1', caught('box'))
+      store.save('dead', { ...caught(), status: 'fainted' })
+
+      store.setParty(['b1', 'p2', 'dead'])
+      expect(store.partyMembers.map((m) => m.slug)).toEqual(['b1', 'p2'])
+      expect(placementOf(store.get('p1'))).toBe('box')
+      expect(store.get('p1')).not.toHaveProperty('partySince')
+      expect(store.get('dead')?.status).toBe('fainted')
+    })
+  })
+
   describe('addToParty', () => {
     it('adds boxed pairs in the given order', () => {
       const store = useEncountersStore()

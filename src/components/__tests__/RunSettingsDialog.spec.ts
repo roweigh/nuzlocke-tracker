@@ -80,6 +80,22 @@ describe('RunSettingsDialog', () => {
     expect(useSettingsStore().randomized).toBe(true)
   })
 
+  it('chooses how team suggestions are ranked', async () => {
+    const wrapper = mountDialog()
+    const radio = (v: string) =>
+      wrapper.get(`input[name="team-ranking"][value="${v}"]`).element as HTMLInputElement
+    expect(radio('level').checked).toBe(true)
+
+    await wrapper.get('input[name="team-ranking"][value="closest"]').setValue()
+    await wrapper.get('button.cancel').trigger('click')
+    expect(useSettingsStore().teamRanking).toBe('level') // cancelled
+
+    const again = mountDialog()
+    await again.get('input[name="team-ranking"][value="closest"]').setValue()
+    await again.get('form').trigger('submit')
+    expect(useSettingsStore().teamRanking).toBe('closest')
+  })
+
   it('discards changes on Cancel', async () => {
     const wrapper = mountDialog()
     await wrapper.get('input[name="run-name"]').setValue('Nope')

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watchEffect } from 'vue'
-import { mdiChartBar, mdiCog } from '@mdi/js'
+import { mdiAccountGroup, mdiChartBar, mdiCog } from '@mdi/js'
 import {
   formatSlug,
   getRegion,
@@ -20,6 +20,7 @@ import LocationRow from '@/components/LocationRow.vue'
 import PartyStrip from '@/components/PartyStrip.vue'
 import RunSettingsDialog from '@/components/RunSettingsDialog.vue'
 import RunStatsDialog from '@/components/RunStatsDialog.vue'
+import TeamSuggestDialog from '@/components/TeamSuggestDialog.vue'
 import { useEncountersStore } from '@/stores/encounters'
 import { useProgressStore } from '@/stores/progress'
 import { useAttemptsStore } from '@/stores/attempts'
@@ -34,6 +35,7 @@ const attempts = useAttemptsStore()
 
 const settingsOpen = ref(false)
 const statsOpen = ref(false)
+const suggestOpen = ref(false)
 
 // Single-player runs have only the left party strip; the page reserves space for one side.
 watchEffect(() => document.body.classList.toggle('solo', !settings.soulLink))
@@ -115,6 +117,17 @@ onMounted(() => {
         <span class="title-actions">
           <button
             type="button"
+            class="icon-button suggest-team"
+            aria-label="Suggest team"
+            title="Suggest team"
+            @click="suggestOpen = true"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path :d="mdiAccountGroup" fill="currentColor" />
+            </svg>
+          </button>
+          <button
+            type="button"
             class="icon-button run-stats"
             aria-label="Run stats"
             title="Run stats"
@@ -137,6 +150,7 @@ onMounted(() => {
           </button>
         </span>
       </div>
+      <TeamSuggestDialog v-if="suggestOpen" @close="suggestOpen = false" />
       <RunStatsDialog v-if="statsOpen" @close="statsOpen = false" />
       <RunSettingsDialog v-if="settingsOpen" @close="settingsOpen = false" />
       <AttemptTabs />

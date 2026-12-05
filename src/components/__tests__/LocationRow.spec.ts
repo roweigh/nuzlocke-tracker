@@ -108,7 +108,7 @@ describe('LocationRow quick actions', () => {
   const labels = (w: ReturnType<typeof mountRow>) =>
     w.findAll('.quick-actions button').map((b) => b.attributes('aria-label'))
 
-  it('puts [kill][box][party][clear] under the nickname, not in the header', async () => {
+  it('puts [kill][party][box][clear] under the nickname, not in the header', async () => {
     useEncountersStore().save('unova-route-19', caughtPair('box'))
     const wrapper = mountRow()
     const header = wrapper.get('.header')
@@ -175,7 +175,7 @@ describe('LocationRow quick actions', () => {
     expect(store.get('unova-route-19')?.placement).toBeUndefined()
     expect(store.partyCount).toBe(0)
     // Dead: both revive options, with Kill pressed.
-    expect(labels(wrapper)).toEqual(['Kill', 'Add to box', 'Add to party', 'Clear encounter'])
+    expect(labels(wrapper)).toEqual(['Kill', 'Add to party', 'Add to box', 'Clear encounter'])
     expect(pressed(wrapper)).toEqual(['Kill'])
 
     // Revive into the box.
@@ -202,6 +202,38 @@ describe('LocationRow quick actions', () => {
     await kill(wrapper)
     await wrapper.get('.qa.party').trigger('click')
     expect(deadFlags()).toEqual([false, false, false, false])
+  })
+
+  it('lets Kill re-pick the culprit on a dead pair', async () => {
+    useEncountersStore().save('unova-route-19', caughtPair('box'))
+    const wrapper = mountRow()
+    const overlays = () =>
+      wrapper.findAll('button.mon-sprite').map((b) => b.find('.culprit-overlay').exists())
+    await kill(wrapper, 0)
+
+    expect(labels(wrapper)).toEqual(['Kill', 'Add to party', 'Add to box', 'Clear encounter'])
+    const killBtn = wrapper.get('.qa.fainted')
+    expect(killBtn.attributes('disabled')).toBeUndefined()
+    expect(killBtn.attributes('aria-pressed')).toBe('true')
+    expect(overlays()).toEqual([true, false])
+
+    // Changed our minds: it was player 2.
+    await kill(wrapper, 1)
+    const saved = useEncountersStore().get('unova-route-19')
+    expect(saved?.status).toBe('fainted')
+    expect(saved?.faintedBy).toBe(1)
+    expect(overlays()).toEqual([false, true])
+  })
+
+  it('grays the panel sprites of a missed pair and hides the header sprites', () => {
+    useEncountersStore().save('unova-route-19', { ...caughtPair('box'), status: 'missed' })
+    const wrapper = mountRow()
+
+    expect(wrapper.find('.header .sprites').exists()).toBe(false)
+    const panelSprites = wrapper.findAll('.panel .pokemon-sprite')
+    expect(panelSprites).toHaveLength(2)
+    expect(panelSprites.every((s) => s.classes().includes('dead'))).toBe(true)
+    expect(wrapper.find('.culprit-overlay').exists()).toBe(false)
   })
 
   it('disables Add to party when the party is full', () => {
@@ -511,7 +543,7 @@ describe('LocationRow with an encounter', () => {
     })
     const wrapper = mountRow()
 
-    expect(wrapper.get('.header').findAll('.sprites img')).toHaveLength(1)
+    expect(wrapper.find('.header .sprites').exists()).toBe(false) // missed: nothing caught
 
     const panel = wrapper.get('.panel .pair-layout')
     expect(panel.get('button.nickname').text()).toBe('Patrat / —')

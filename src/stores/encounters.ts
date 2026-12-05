@@ -263,6 +263,27 @@ export const useEncountersStore = defineStore('encounters', () => {
   )
 
   /**
+   * Makes exactly these caught pairs the party, in the given order (up to the party limit); every
+   * other caught pair goes to the box. Fainted and missed pairs are untouched.
+   */
+  function setParty(slugs: string[]) {
+    const now = Date.now()
+    const wanted = slugs
+      .filter((slug) => encounters.value[slug]?.status === 'caught')
+      .slice(0, PARTY_LIMIT)
+    for (const [slug, e] of Object.entries(encounters.value)) {
+      if (e.status !== 'caught') continue
+      const i = wanted.indexOf(slug)
+      if (i >= 0) encounters.value[slug] = { ...e, placement: 'party', partySince: now + i }
+      else if (placementOf(e) === 'party') {
+        const boxed: Encounter = { ...e, placement: 'box' }
+        delete boxed.partySince
+        encounters.value[slug] = boxed
+      }
+    }
+  }
+
+  /**
    * Moves boxed pairs into the party in the given order (stopping when it's full). Each gets its
    * own join time so the party slots keep that order. Returns how many were added.
    */
@@ -317,6 +338,7 @@ export const useEncountersStore = defineStore('encounters', () => {
     partyMembers,
     boxMembers,
     addToParty,
+    setParty,
     playerTwoCount,
     clearPlayerTwo,
     allEncounters,

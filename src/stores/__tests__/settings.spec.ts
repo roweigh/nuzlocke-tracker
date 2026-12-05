@@ -15,6 +15,7 @@ describe('settings store', () => {
     expect(settings.displayName(1)).toBe('Player 2')
     expect(settings.soulLink).toBe(true)
     expect(settings.randomized).toBe(false)
+    expect(settings.teamRanking).toBe('level')
     expect(settings.players).toEqual([0, 1])
     expect(settings.runName).toBe(DEFAULT_RUN_NAME)
   })
@@ -24,6 +25,7 @@ describe('settings store', () => {
     settings.playerNames[0] = 'Roy'
     settings.soulLink = false
     settings.randomized = true
+    settings.teamRanking = 'closest'
     settings.runName = 'Roy solo'
     await nextTick()
 
@@ -31,6 +33,7 @@ describe('settings store', () => {
       playerNames: ['Roy', 'Player 2'],
       soulLink: false,
       randomized: true,
+      teamRanking: 'closest',
       runName: 'Roy solo',
     })
 
@@ -39,6 +42,7 @@ describe('settings store', () => {
     expect(reloaded.displayName(0)).toBe('Roy')
     expect(reloaded.soulLink).toBe(false)
     expect(reloaded.randomized).toBe(true)
+    expect(reloaded.teamRanking).toBe('closest')
     expect(reloaded.runName).toBe('Roy solo')
   })
 

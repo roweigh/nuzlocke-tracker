@@ -3,6 +3,9 @@ import { acceptHMRUpdate, defineStore } from 'pinia'
 
 export const SETTINGS_KEY = 'nuzlocke-tracker:settings'
 
+/** How "Suggest team" orders valid teams. */
+export type TeamRanking = 'level' | 'closest'
+
 /** Name of the (current) run until it's renamed. */
 export const DEFAULT_RUN_NAME = 'Unova — Black 2 / White 2'
 
@@ -12,6 +15,8 @@ interface Settings {
   soulLink: boolean
   /** Randomizer run: boss teams and per-location Pokémon don't apply, so they're hidden. */
   randomized: boolean
+  /** Suggest team: highest total level, or closest to the current party (fewest swaps). */
+  teamRanking: TeamRanking
   runName: string
 }
 
@@ -19,6 +24,7 @@ const defaults = (): Settings => ({
   playerNames: ['Player 1', 'Player 2'],
   soulLink: true,
   randomized: false,
+  teamRanking: 'level',
   runName: DEFAULT_RUN_NAME,
 })
 
@@ -35,6 +41,10 @@ function load(): Settings {
           : d.playerNames,
       soulLink: typeof parsed.soulLink === 'boolean' ? parsed.soulLink : d.soulLink,
       randomized: typeof parsed.randomized === 'boolean' ? parsed.randomized : d.randomized,
+      teamRanking:
+        parsed.teamRanking === 'level' || parsed.teamRanking === 'closest'
+          ? parsed.teamRanking
+          : d.teamRanking,
       runName:
         typeof parsed.runName === 'string' && parsed.runName.trim() ? parsed.runName : d.runName,
     }
@@ -49,10 +59,11 @@ export const useSettingsStore = defineStore('settings', () => {
   const playerNames = ref<[string, string]>(initial.playerNames)
   const soulLink = ref(initial.soulLink)
   const randomized = ref(initial.randomized)
+  const teamRanking = ref<TeamRanking>(initial.teamRanking)
   const runName = ref(initial.runName)
 
   watch(
-    [playerNames, soulLink, randomized, runName],
+    [playerNames, soulLink, randomized, teamRanking, runName],
     () => {
       try {
         localStorage.setItem(
@@ -61,6 +72,7 @@ export const useSettingsStore = defineStore('settings', () => {
             playerNames: playerNames.value,
             soulLink: soulLink.value,
             randomized: randomized.value,
+            teamRanking: teamRanking.value,
             runName: runName.value,
           }),
         )
@@ -79,7 +91,7 @@ export const useSettingsStore = defineStore('settings', () => {
     return playerNames.value[i].trim() || `Player ${i + 1}`
   }
 
-  return { playerNames, soulLink, randomized, runName, players, displayName }
+  return { playerNames, soulLink, randomized, teamRanking, runName, players, displayName }
 })
 
 // Hot-reload this store in dev (otherwise new actions only appear after a full page reload).

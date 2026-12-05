@@ -11,14 +11,25 @@ import {
 } from '@/api/pokeapi'
 import { B2W2_PROGRESSION } from '@/data/progression/b2w2'
 import { orderLocations } from '@/data/progression/order'
+import { B2W2_LEVEL_CAPS, type LevelCap } from '@/data/progression/b2w2LevelCaps'
+import { TYPE_COLORS } from '@/data/typeColors'
+import LevelCapRow from '@/components/LevelCapRow.vue'
 import LocationRow from '@/components/LocationRow.vue'
 import PlayerNames from '@/components/PlayerNames.vue'
 import PartyStrip from '@/components/PartyStrip.vue'
 import { PARTY_LIMIT, useEncountersStore } from '@/stores/encounters'
+import { useProgressStore } from '@/stores/progress'
 
 const REGION_ID = 5
 
 const encounters = useEncountersStore()
+const progress = useProgressStore()
+
+/** Level-cap milestones, keyed by the story location they follow. */
+const capsAfter = new Map<string, LevelCap[]>()
+for (const cap of B2W2_LEVEL_CAPS) {
+  capsAfter.set(cap.after, [...(capsAfter.get(cap.after) ?? []), cap])
+}
 
 const region = ref<Region | null>(null)
 const loading = ref(false)
@@ -38,8 +49,8 @@ function toItems(order: string[]) {
 }
 
 const sections = computed(() => [
-  { title: 'Story', items: toItems(B2W2_PROGRESSION.story) },
-  { title: 'Post-game', items: toItems(B2W2_PROGRESSION.postGame) },
+  { title: 'Story', items: toItems(B2W2_PROGRESSION.story), caps: true },
+  { title: 'Post-game', items: toItems(B2W2_PROGRESSION.postGame), caps: false },
 ])
 
 async function load() {
@@ -87,18 +98,27 @@ onMounted(() => {
         >
           Party {{ encounters.partyCount }}/{{ PARTY_LIMIT }}
         </span>
+        <span
+          v-if="progress.nextCap"
+          class="next-cap"
+          :style="{ '--type': TYPE_COLORS[progress.nextCap.specialty] ?? '#888' }"
+          :title="`${progress.nextCap.label} · ${progress.nextCap.name} (${formatSlug(progress.nextCap.specialty)})`"
+          aria-live="polite"
+        >
+          Next cap · Lv {{ progress.nextCap.level }} · {{ progress.nextCap.name }}
+        </span>
+        <span v-else class="next-cap done" aria-live="polite">All caps cleared</span>
       </div>
       <PlayerNames />
       <section v-for="s in sections" :key="s.title" class="group" :data-section="s.title">
         <h3>{{ s.title }} ({{ s.items.length }})</h3>
         <div class="rows">
-          <LocationRow
-            v-for="(loc, i) in s.items"
-            :key="loc.id"
-            :index="i + 1"
-            :name="loc.name"
-            :slug="loc.slug"
-          />
+          <template v-for="(loc, i) in s.items" :key="loc.id">
+            <LocationRow :index="i + 1" :name="loc.name" :slug="loc.slug" />
+            <template v-if="s.caps">
+              <LevelCapRow v-for="cap in capsAfter.get(loc.slug) ?? []" :key="cap.id" :cap="cap" />
+            </template>
+          </template>
         </div>
       </section>
     </template>
@@ -137,6 +157,36 @@ h2 {
   font-size: 0.85rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+
+.next-cap {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.15rem 0.6rem;
+  border: 1px solid hsl(38, 95%, 50%);
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Dot in the boss's type colour. */
+.next-cap::before {
+  content: '';
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: var(--type);
+}
+
+.next-cap.done {
+  border-color: var(--color-border);
+  opacity: 0.7;
+}
+
+.next-cap.done::before {
+  display: none;
 }
 
 .party-count.full {

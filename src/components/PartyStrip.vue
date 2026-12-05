@@ -57,10 +57,8 @@ const slots = computed(() =>
     :data-player="player"
     :aria-label="`${name}'s party`"
   >
-    <header class="strip-header">
-      <span class="player">{{ name }}</span>
-      <span class="count">{{ store.partyMembers.length }}/{{ PARTY_LIMIT }}</span>
-    </header>
+    <!-- Small name label (the aside's label names the strip for screen readers). -->
+    <div class="strip-name" aria-hidden="true">{{ name }}</div>
     <ol class="slots">
       <li v-for="s in slots" :key="s.key">
         <PartySlot
@@ -82,25 +80,16 @@ const slots = computed(() =>
   background: var(--color-background);
 }
 
-.strip-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 0.5rem;
-  font-weight: 600;
-}
-
-.player {
+/* The player's name: small and uppercase. */
+.strip-name {
   overflow: hidden;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
   text-overflow: ellipsis;
+  text-transform: uppercase;
   white-space: nowrap;
-}
-
-.count {
-  flex: none;
-  font-size: 0.8rem;
-  opacity: 0.7;
-  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
 }
 
 .slots {
@@ -160,8 +149,8 @@ const slots = computed(() =>
     border-left: 1px solid var(--color-border);
   }
 
-  /* Six equal rows sharing all the height below the header; the strip scrolls if they'd get
-     shorter than 6.5rem. */
+  /* Six equal rows sharing the strip's height (below the name); the strip scrolls if they'd
+     get shorter than 6.5rem. */
   .slots {
     flex: 1;
     min-height: 0;

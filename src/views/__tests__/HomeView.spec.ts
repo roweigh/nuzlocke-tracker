@@ -52,17 +52,41 @@ describe('HomeView', () => {
 
     const story = wrapper
       .find('[data-section="Story"]')
-      .findAll('.name')
+      .findAll('.row .name')
       .map((n) => n.text())
     expect(story).toEqual(['Aspertia City', 'Route 19'])
 
     const postGame = wrapper
       .find('[data-section="Post-game"]')
-      .findAll('.name')
+      .findAll('.row .name')
       .map((n) => n.text())
     expect(postGame).toEqual(['Route 1'])
 
     expect(wrapper.text()).not.toContain('Accumula Gate')
+  })
+
+  it('shows level-cap milestones after their location, and the next cap', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<FetchStub>().mockResolvedValue({ ok: true, json: () => Promise.resolve(fakeRegion) }),
+    )
+    const wrapper = mount(HomeView, { global: { plugins: [createPinia()] } })
+    await flushPromises()
+
+    // Story rows in order: Aspertia City, then Cheren's milestone, then Route 19.
+    const story = wrapper.get('[data-section="Story"] .rows')
+    const order = [...story.element.children].map((el) =>
+      el.classList.contains('cap-row')
+        ? `cap:${(el as HTMLElement).dataset.cap}`
+        : el.querySelector('.name')?.textContent?.trim(),
+    )
+    expect(order).toEqual(['Aspertia City', 'cap:cheren', 'Route 19'])
+    // Milestones only belong to the story.
+    expect(wrapper.find('[data-section="Post-game"] .cap-row').exists()).toBe(false)
+
+    expect(wrapper.get('.next-cap').text()).toBe('Next cap · Lv 13 · Cheren')
+    await wrapper.get('.cap-row[data-cap="cheren"]').trigger('click')
+    expect(wrapper.get('.next-cap').text()).toBe('Next cap · Lv 18 · Roxie')
   })
 
   it('shows the party counter', async () => {

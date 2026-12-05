@@ -68,12 +68,18 @@ const mountStrip = (player: 0 | 1) =>
   mount(PartyStrip, { props: { player }, global: { plugins: [pinia] } })
 
 describe('PartyStrip', () => {
-  it('shows the player name, count and six slots', () => {
+  it('shows the player name (small, no count) and six slots', () => {
     const wrapper = mountStrip(0)
 
     expect(wrapper.get('aside').attributes('aria-label')).toBe("Roy's party")
-    expect(wrapper.get('.strip-header').text()).toContain('Roy')
-    expect(wrapper.get('.count').text()).toBe('0/6')
+    expect(wrapper.get('.strip-name').text()).toBe('Roy')
+    expect(wrapper.get('.strip-name').attributes('aria-hidden')).toBe('true')
+    // No trainer backdrop.
+    expect(wrapper.find('.backdrop').exists()).toBe(false)
+    expect(wrapper.find('aside img').exists()).toBe(false)
+    // No header or party count on the strip any more.
+    expect(wrapper.find('.strip-header').exists()).toBe(false)
+    expect(wrapper.find('.count').exists()).toBe(false)
     expect(wrapper.findAll('li')).toHaveLength(6)
     expect(wrapper.findAll('.slot.empty')).toHaveLength(6)
     // Empty slots show a Poké Ball placeholder (with 'Empty' for screen readers).
@@ -87,7 +93,6 @@ describe('PartyStrip', () => {
     const right = mountStrip(1)
     await flushPromises()
 
-    expect(left.get('.count').text()).toBe('2/6')
     const leftSlots = left.findAll('li')
     // Slot 1: nickname shown; species only in the tooltip (no species line, to give the sprite room).
     expect(leftSlots[0]!.get('.name').text()).toBe('Twin')

@@ -1,0 +1,237 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { trainerSpriteUrl, type LevelCap } from '@/data/progression/b2w2LevelCaps'
+import { useProgressStore } from '@/stores/progress'
+import TeamMon from './TeamMon.vue'
+import TypeChips from './TypeChips.vue'
+
+/**
+ * A level-cap milestone in the location list, styled like an encounter row (not expandable):
+ * [trainer] [name + type / place] … [team, strongest first] [Lvl Cap N]. Click to mark beaten.
+ */
+const props = defineProps<{ cap: LevelCap }>()
+
+const progress = useProgressStore()
+
+const beaten = computed(() => progress.isBeaten(props.cap.id))
+const isNext = computed(() => progress.nextCap?.id === props.cap.id)
+const specialty = computed(() => [{ name: props.cap.specialty, id: 0 }])
+
+/** Strongest first; ties keep the table's (battle) order. */
+const team = computed(() =>
+  props.cap.team
+    .map((m, i) => ({ m, i }))
+    .sort((a, b) => b.m.level - a.m.level || a.i - b.i)
+    .map(({ m }) => m),
+)
+
+const spriteFailed = ref(false)
+
+const ariaLabel = computed(
+  () =>
+    `${props.cap.name}, ${props.cap.place}, level cap ${props.cap.level}. ` +
+    (beaten.value ? 'Beaten' : 'Mark as beaten'),
+)
+</script>
+
+<template>
+  <div
+    class="cap-row"
+    :class="{ beaten, next: isNext }"
+    :data-cap="cap.id"
+    role="button"
+    tabindex="0"
+    :aria-pressed="beaten"
+    :aria-label="ariaLabel"
+    @click="progress.toggle(cap.id)"
+    @keydown.enter.prevent="progress.toggle(cap.id)"
+    @keydown.space.prevent="progress.toggle(cap.id)"
+  >
+    <span class="trainer">
+      <img
+        v-if="!spriteFailed"
+        :src="trainerSpriteUrl(cap.trainerSprite)"
+        alt=""
+        width="80"
+        height="80"
+        @error="spriteFailed = true"
+      />
+      <span v-if="beaten" class="check" aria-hidden="true">✓</span>
+    </span>
+
+    <span class="info">
+      <span class="line">
+        <span class="name">{{ cap.name }}</span>
+        <TypeChips class="specialty" :types="specialty" />
+      </span>
+      <span class="place">{{ cap.place }}</span>
+    </span>
+
+    <span class="spacer" />
+
+    <ul class="team" :aria-label="`${cap.name}'s team`">
+      <TeamMon v-for="(m, i) in team" :key="i" :member="m" />
+    </ul>
+
+    <span class="cap">
+      <span class="cap-label">Lvl Cap</span>
+      <span class="cap-level">{{ cap.level }}</span>
+    </span>
+  </div>
+</template>
+
+<style scoped>
+/* Same card as an encounter row (LocationRow .row + .header), but not expandable. */
+.cap-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  /* About twice an encounter row's height; everything centred vertically. */
+  min-height: 7.5rem;
+  padding: 0.4rem 0.9rem;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-background-soft);
+  color: var(--color-text);
+  cursor: pointer;
+  user-select: none;
+}
+
+.cap-row:hover {
+  background: var(--color-background-mute);
+}
+
+.cap-row:focus-visible {
+  outline: 2px solid hsla(160, 100%, 37%, 1);
+  outline-offset: -2px;
+}
+
+/* The current cap: amber accent on the left edge (inset, so the card keeps its size). */
+.cap-row.next {
+  box-shadow: inset 3px 0 0 hsl(38, 95%, 50%);
+}
+
+.cap-row.beaten {
+  opacity: 0.55;
+}
+
+.trainer {
+  /* Vertical framing of the crop; nudge if faces sit too high or low. */
+  --crop-top: -0px;
+  --frame: 96px;
+  /* How much bigger than the frame the sprite is drawn (1.5 = head to about the hips). */
+  --zoom: 1.25;
+  position: relative;
+  flex: none;
+  /* As wide as the scaled sprite, so only the bottom is cropped (never the sides). */
+  width: calc(var(--frame) * var(--zoom));
+  height: var(--frame);
+  overflow: hidden;
+  border-radius: 8px;
+}
+
+/* Torso-up crop: the full-body sprite drawn larger than the frame, top part showing. */
+.trainer img {
+  position: absolute;
+  top: var(--crop-top);
+  left: 50%;
+  width: calc(var(--frame) * var(--zoom));
+  max-width: none;
+  height: calc(var(--frame) * var(--zoom));
+  transform: translateX(-50%);
+  image-rendering: pixelated;
+}
+
+/* Beaten: a check in the crop's bottom-right corner. */
+.check {
+  position: absolute;
+  right: 0.25rem;
+  bottom: 0.25rem;
+  display: grid;
+  place-items: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  border-radius: 50%;
+  background: hsl(150, 60%, 35%);
+  color: #fff;
+  font-size: 0.85rem;
+  font-weight: 700;
+  box-shadow: 0 0 0 2px var(--color-background-soft);
+}
+
+.info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.name {
+  font-weight: 600;
+}
+
+.place {
+  font-size: 0.8rem;
+  opacity: 0.65;
+}
+
+.spacer {
+  flex: 1;
+}
+
+/* Team, strongest first, pushed to the end. */
+.team {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  min-width: 3.5rem;
+  line-height: 1.1;
+}
+
+.cap-label {
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  opacity: 0.65;
+}
+
+.cap-level {
+  font-size: 1.5rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Narrow screens: the team takes its own line under the trainer info. */
+@media (max-width: 640px) {
+  .cap-row {
+    flex-wrap: wrap;
+    min-height: 6rem;
+  }
+
+  .trainer {
+    --frame: 72px;
+  }
+
+  .team {
+    order: 5;
+    width: 100%;
+  }
+}
+</style>

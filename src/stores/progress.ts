@@ -1,28 +1,46 @@
 import { computed, ref, watch } from 'vue'
-import { defineStore } from 'pinia'
+import { acceptHMRUpdate, defineStore } from 'pinia'
 import { B2W2_LEVEL_CAPS } from '@/data/progression/b2w2LevelCaps'
+import { FIRST_ATTEMPT_ID, useAttemptsStore } from './attempts'
 
+/** Beaten bosses for every attempt: { [attemptId]: bossId[] }. */
+export const PROGRESS_ATTEMPTS_KEY = 'nuzlocke-tracker:b2w2:soul-link:progress-attempts'
+/** Single-attempt progress from before attempts existed; migrated into the first attempt. */
 export const PROGRESS_KEY = 'nuzlocke-tracker:b2w2:soul-link:progress'
 
-function load(): string[] {
+const strings = (v: unknown): string[] =>
+  Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []
+
+function load(): Record<string, string[]> {
   try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(PROGRESS_KEY) ?? '{}')
-    const beaten = (parsed as { beaten?: unknown })?.beaten
-    return Array.isArray(beaten) ? beaten.filter((v): v is string => typeof v === 'string') : []
+    const raw = localStorage.getItem(PROGRESS_ATTEMPTS_KEY)
+    if (raw) {
+      const parsed: unknown = JSON.parse(raw)
+      if (!parsed || typeof parsed !== 'object') return {}
+      return Object.fromEntries(Object.entries(parsed).map(([id, beaten]) => [id, strings(beaten)]))
+    }
+    const old = localStorage.getItem(PROGRESS_KEY)
+    if (!old) return {}
+    localStorage.removeItem(PROGRESS_KEY)
+    return { [FIRST_ATTEMPT_ID]: strings((JSON.parse(old) as { beaten?: unknown })?.beaten) }
   } catch {
-    return []
+    return {}
   }
 }
 
-/** Which bosses (gym leaders, Elite Four, Champion) have been beaten. Saved to localStorage. */
+/**
+ * Which bosses (gym leaders, Elite Four, Champion) have been beaten, per attempt. Everything here
+ * reads and writes the selected attempt. Saved to localStorage.
+ */
 export const useProgressStore = defineStore('progress', () => {
-  const beaten = ref<string[]>(load())
+  const attempts = useAttemptsStore()
+  const all = ref<Record<string, string[]>>(load())
 
   watch(
-    beaten,
+    all,
     (value) => {
       try {
-        localStorage.setItem(PROGRESS_KEY, JSON.stringify({ beaten: value }))
+        localStorage.setItem(PROGRESS_ATTEMPTS_KEY, JSON.stringify(value))
       } catch {
         // Storage full or blocked — keep working in memory.
       }
@@ -30,10 +48,23 @@ export const useProgressStore = defineStore('progress', () => {
     { deep: true },
   )
 
+  // A deleted attempt's progress goes with it.
+  watch(
+    () => attempts.attempts.map((a) => a.id),
+    (ids) => {
+      for (const id of Object.keys(all.value)) if (!ids.includes(id)) delete all.value[id]
+    },
+  )
+
+  /** The selected attempt's beaten bosses. */
+  const beaten = computed(() => all.value[attempts.activeId] ?? [])
+
   const isBeaten = (id: string) => beaten.value.includes(id)
 
   function toggle(id: string) {
-    beaten.value = isBeaten(id) ? beaten.value.filter((b) => b !== id) : [...beaten.value, id]
+    all.value[attempts.activeId] = isBeaten(id)
+      ? beaten.value.filter((b) => b !== id)
+      : [...beaten.value, id]
   }
 
   /** The first boss (in battle order) not yet beaten: the level cap to stay under. */
@@ -41,3 +72,6 @@ export const useProgressStore = defineStore('progress', () => {
 
   return { beaten, isBeaten, toggle, nextCap }
 })
+
+// Hot-reload this store in dev (otherwise new actions only appear after a full page reload).
+if (import.meta.hot) import.meta.hot.accept(acceptHMRUpdate(useProgressStore, import.meta.hot))

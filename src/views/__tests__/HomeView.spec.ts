@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import HomeView from '../HomeView.vue'
 import RunSettingsDialog from '@/components/RunSettingsDialog.vue'
+import RunStatsDialog from '@/components/RunStatsDialog.vue'
 import { BASE_URL, clearCache } from '@/api/pokeapi'
 import { useSettingsStore } from '@/stores/settings'
 import { useEncountersStore } from '@/stores/encounters'
@@ -51,17 +52,12 @@ describe('HomeView', () => {
 
     expect(wrapper.text()).toContain('Unova — Black 2 / White 2')
 
-    const story = wrapper
-      .find('[data-section="Story"]')
-      .findAll('.row .name')
-      .map((n) => n.text())
-    expect(story).toEqual(['Aspertia City', 'Route 19'])
-
-    const postGame = wrapper
-      .find('[data-section="Post-game"]')
-      .findAll('.row .name')
-      .map((n) => n.text())
-    expect(postGame).toEqual(['Route 1'])
+    // One list, story then post-game, with no section headings.
+    const names = wrapper.findAll('.rows .row .name').map((n) => n.text())
+    expect(names).toEqual(['Aspertia City', 'Route 19', 'Route 1'])
+    expect(wrapper.find('[data-section]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('Story')
+    expect(wrapper.text()).not.toContain('Post-game')
 
     expect(wrapper.text()).not.toContain('Accumula Gate')
   })
@@ -74,16 +70,14 @@ describe('HomeView', () => {
     const wrapper = mount(HomeView, { global: { plugins: [createPinia()] } })
     await flushPromises()
 
-    // Story rows in order: Aspertia City, then Cheren's milestone, then Route 19.
-    const story = wrapper.get('[data-section="Story"] .rows')
-    const order = [...story.element.children].map((el) =>
+    // Aspertia City, then Cheren's milestone, then the rest.
+    const list = wrapper.get('.rows')
+    const order = [...list.element.children].map((el) =>
       el.classList.contains('cap-row')
         ? `cap:${(el as HTMLElement).dataset.cap}`
         : el.querySelector('.name')?.textContent?.trim(),
     )
-    expect(order).toEqual(['Aspertia City', 'cap:cheren', 'Route 19'])
-    // Milestones only belong to the story.
-    expect(wrapper.find('[data-section="Post-game"] .cap-row').exists()).toBe(false)
+    expect(order).toEqual(['Aspertia City', 'cap:cheren', 'Route 19', 'Route 1'])
 
     expect(wrapper.get('.next-cap').text()).toBe('Next cap · Lv 13 · Cheren')
     await wrapper.get('.cap-row[data-cap="cheren"]').trigger('click')
@@ -141,12 +135,23 @@ describe('HomeView', () => {
     const { wrapper } = await mountHome()
 
     expect(wrapper.get('.title-row h2').text()).toBe('Unova — Black 2 / White 2')
-    const row = wrapper.get('.title-row').element
-    expect(row.lastElementChild?.classList.contains('run-settings')).toBe(true)
+    // [ … ] [stats] [settings] at the end of the row.
+    const actions = wrapper.get('.title-row').element.lastElementChild!
+    expect(actions.classList.contains('title-actions')).toBe(true)
+    expect([...actions.children].map((b) => b.classList[1])).toEqual(['run-stats', 'run-settings'])
     expect(wrapper.findComponent(RunSettingsDialog).exists()).toBe(false)
 
     await wrapper.get('button.run-settings').trigger('click')
     expect(wrapper.findComponent(RunSettingsDialog).exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('opens the run stats from the chart button', async () => {
+    const { wrapper } = await mountHome()
+    expect(wrapper.findComponent(RunStatsDialog).exists()).toBe(false)
+
+    await wrapper.get('button.run-stats').trigger('click')
+    expect(wrapper.findComponent(RunStatsDialog).exists()).toBe(true)
     wrapper.unmount()
   })
 
@@ -167,6 +172,41 @@ describe('HomeView', () => {
       "Sam's party",
     ])
     expect(wrapper.findComponent(RunSettingsDialog).exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('has a tab per attempt, and + starts a new, empty one', async () => {
+    const { wrapper, pinia } = await mountHome()
+    useEncountersStore(pinia).save('unova-route-19', {
+      nickname: 'Twin',
+      status: 'caught',
+      placement: 'party',
+      players: [
+        { species: 'patrat', speciesId: 504 },
+        { species: 'purrloin', speciesId: 509 },
+      ],
+    })
+    await wrapper.vm.$nextTick()
+
+    const tabs = () =>
+      wrapper.findAll('[role="tab"]').map((t) => [t.text(), t.attributes('aria-selected')])
+    expect(tabs()).toEqual([['Run 1', 'true']])
+    expect(wrapper.get('[role="tabpanel"]').attributes('aria-labelledby')).toBe('attempt-tab-run-1')
+    expect(wrapper.get('.party-count').text()).toBe('Party 1/6')
+
+    await wrapper.get('button.add-attempt').trigger('click')
+    expect(tabs()).toEqual([
+      ['Run 1', 'false'],
+      ['Run 2', 'true'],
+    ])
+    // Fresh attempt: nothing logged, empty party.
+    expect(wrapper.findAll('.rows .row button.add').length).toBe(3)
+    expect(wrapper.get('.party-count').text()).toBe('Party 0/6')
+
+    // Back to Run 1: its encounter is still there.
+    await wrapper.findAll('[role="tab"]')[0]!.trigger('click')
+    expect(wrapper.get('.party-count').text()).toBe('Party 1/6')
+    expect(wrapper.findAll('.rows .row button.add').length).toBe(2)
     wrapper.unmount()
   })
 

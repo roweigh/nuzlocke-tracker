@@ -1,7 +1,8 @@
 import { computed, ref, watch } from 'vue'
-import { defineStore } from 'pinia'
+import { acceptHMRUpdate, defineStore } from 'pinia'
 import { getPokemonTypes } from '@/api/pokeapi'
 import { useSettingsStore } from './settings'
+import { FIRST_ATTEMPT_ID, useAttemptsStore } from './attempts'
 
 export type EncounterStatus = 'caught' | 'fainted' | 'missed'
 
@@ -63,6 +64,9 @@ function withPartySince(prev: Encounter | undefined, next: Encounter): Encounter
   return copy
 }
 
+/** Encounters for every attempt: { [attemptId]: { [locationSlug]: Encounter } }. */
+export const ATTEMPTS_STORAGE_KEY = 'nuzlocke-tracker:b2w2:soul-link:attempts'
+/** Single-attempt data from before attempts existed; migrated into the first attempt on load. */
 export const STORAGE_KEY = 'nuzlocke-tracker:b2w2:soul-link:encounters'
 /** Pre-soul-link single-Pokémon data; discarded on load. */
 export const LEGACY_STORAGE_KEY = 'nuzlocke-tracker:b2w2:encounters'
@@ -73,27 +77,68 @@ const isEncounter = (v: unknown): v is Encounter =>
   Array.isArray((v as Encounter).players) &&
   (v as Encounter).players.length === 2
 
-function load(): Record<string, Encounter> {
+type Encounters = Record<string, Encounter>
+
+/** Keeps only well-formed encounters from parsed JSON. */
+function validEncounters(parsed: unknown): Encounters {
+  if (!parsed || typeof parsed !== 'object') return {}
+  return Object.fromEntries(Object.entries(parsed).filter(([, v]) => isEncounter(v)))
+}
+
+function load(): Record<string, Encounters> {
   try {
     localStorage.removeItem(LEGACY_STORAGE_KEY)
-    const raw = localStorage.getItem(STORAGE_KEY)
-    const parsed: unknown = raw ? JSON.parse(raw) : {}
-    if (!parsed || typeof parsed !== 'object') return {}
-    return Object.fromEntries(Object.entries(parsed).filter(([, v]) => isEncounter(v)))
+    const raw = localStorage.getItem(ATTEMPTS_STORAGE_KEY)
+    if (raw) {
+      const parsed: unknown = JSON.parse(raw)
+      if (!parsed || typeof parsed !== 'object') return {}
+      return Object.fromEntries(
+        Object.entries(parsed).map(([id, encounters]) => [id, validEncounters(encounters)]),
+      )
+    }
+    // Older single-attempt data becomes the first attempt.
+    const old = localStorage.getItem(STORAGE_KEY)
+    if (!old) return {}
+    localStorage.removeItem(STORAGE_KEY)
+    return { [FIRST_ATTEMPT_ID]: validEncounters(JSON.parse(old)) }
   } catch {
     return {}
   }
 }
 
-/** One soul-link encounter per location, keyed by PokéAPI location slug. Saved to localStorage. */
+/**
+ * One soul-link encounter per location (keyed by PokéAPI location slug), per attempt. Everything
+ * here reads and writes the selected attempt (see the attempts store). Saved to localStorage.
+ */
 export const useEncountersStore = defineStore('encounters', () => {
-  const encounters = ref<Record<string, Encounter>>(load())
+  const attempts = useAttemptsStore()
+  const all = ref<Record<string, Encounters>>(load())
+
+  // Every attempt gets its (possibly empty) encounter map as soon as it's selected.
+  watch(
+    () => attempts.activeId,
+    (id) => {
+      all.value[id] ??= {}
+    },
+    { immediate: true, flush: 'sync' },
+  )
+
+  /** The selected attempt's encounters. */
+  const encounters = computed(() => all.value[attempts.activeId]!)
+
+  // A deleted attempt's encounters go with it.
+  watch(
+    () => attempts.attempts.map((a) => a.id),
+    (ids) => {
+      for (const id of Object.keys(all.value)) if (!ids.includes(id)) delete all.value[id]
+    },
+  )
 
   watch(
-    encounters,
+    all,
     (value) => {
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(value))
+        localStorage.setItem(ATTEMPTS_STORAGE_KEY, JSON.stringify(value))
       } catch {
         // Storage full or blocked (private mode) — keep working in memory.
       }
@@ -229,15 +274,23 @@ export const useEncountersStore = defineStore('encounters', () => {
   }
 
   /** Caught pairs in the box, in the order they were logged. */
-  /** How many encounters have a Pokémon for player 2 (wiped when soul link is turned off). */
+  /**
+   * How many encounters, across all attempts, have a Pokémon for player 2 (wiped when soul link,
+   * a run-wide setting, is turned off).
+   */
   const playerTwoCount = computed(
-    () => Object.values(encounters.value).filter((e) => !!e.players[1]).length,
+    () =>
+      Object.values(all.value)
+        .flatMap((byLocation) => Object.values(byLocation))
+        .filter((e) => !!e.players[1]).length,
   )
 
-  /** Removes player 2's Pokémon from every encounter (soul link turned off). */
+  /** Removes player 2's Pokémon from every encounter in every attempt (soul link turned off). */
   function clearPlayerTwo() {
-    for (const [slug, e] of Object.entries(encounters.value)) {
-      if (e.players[1]) encounters.value[slug] = { ...e, players: [e.players[0], null] }
+    for (const byLocation of Object.values(all.value)) {
+      for (const [slug, e] of Object.entries(byLocation)) {
+        if (e.players[1]) byLocation[slug] = { ...e, players: [e.players[0], null] }
+      }
     }
   }
 
@@ -266,3 +319,6 @@ export const useEncountersStore = defineStore('encounters', () => {
     fillMissingTypes,
   }
 })
+
+// Hot-reload this store in dev (otherwise new actions only appear after a full page reload).
+if (import.meta.hot) import.meta.hot.accept(acceptHMRUpdate(useEncountersStore, import.meta.hot))

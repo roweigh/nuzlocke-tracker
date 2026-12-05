@@ -65,7 +65,7 @@ export const B2W2_LEVEL_CAPS: LevelCap[] = [
     place: 'Aspertia City Gym',
     trainerSprite: 'cheren-gen5bw2',
     specialty: 'normal',
-    after: 'aspertia-city',
+    after: 'floccesy-ranch',
     team: [mon('patrat', 504, 11), mon('lillipup', 506, 13)],
   }),
   cap({
@@ -75,7 +75,7 @@ export const B2W2_LEVEL_CAPS: LevelCap[] = [
     place: 'Virbank City Gym',
     trainerSprite: 'roxie',
     specialty: 'poison',
-    after: 'virbank-complex',
+    after: 'virbank-city',
     team: [mon('koffing', 109, 16), mon('whirlipede', 544, 18)],
   }),
   cap({
@@ -95,7 +95,7 @@ export const B2W2_LEVEL_CAPS: LevelCap[] = [
     place: 'Nimbasa City Gym',
     trainerSprite: 'elesa-gen5bw2',
     specialty: 'electric',
-    after: 'lostlorn-forest',
+    after: 'unova-route-16',
     team: [mon('emolga', 587, 28), mon('flaaffy', 180, 28), mon('zebstrika', 523, 30)],
   }),
   cap({
@@ -115,7 +115,7 @@ export const B2W2_LEVEL_CAPS: LevelCap[] = [
     place: 'Mistralton City Gym',
     trainerSprite: 'skyla',
     specialty: 'flying',
-    after: 'chargestone-cave',
+    after: 'mistralton-cave',
     team: [mon('swoobat', 528, 37), mon('skarmory', 227, 37), mon('swanna', 581, 39)],
   }),
   cap({
@@ -125,7 +125,7 @@ export const B2W2_LEVEL_CAPS: LevelCap[] = [
     place: 'Opelucid City Gym',
     trainerSprite: 'drayden',
     specialty: 'dragon',
-    after: 'unova-route-11',
+    after: 'unova-route-9',
     team: [mon('druddigon', 621, 46), mon('flygon', 330, 46), mon('haxorus', 612, 48)],
   }),
   cap({

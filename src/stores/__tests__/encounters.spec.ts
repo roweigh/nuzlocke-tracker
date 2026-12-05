@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import {
+  ATTEMPTS_STORAGE_KEY,
   LEGACY_STORAGE_KEY,
   PARTY_LIMIT,
   placementOf,
@@ -11,6 +12,7 @@ import {
 } from '../encounters'
 import { getPokemonTypes } from '@/api/pokeapi'
 import { useSettingsStore } from '../settings'
+import { useAttemptsStore } from '../attempts'
 
 vi.mock('@/api/pokeapi', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/api/pokeapi')>()
@@ -48,14 +50,69 @@ describe('encounters store', () => {
     store.save('unova-route-19', pair)
     await nextTick()
 
-    expect(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}')).toEqual({
-      'unova-route-19': pair,
+    expect(JSON.parse(localStorage.getItem(ATTEMPTS_STORAGE_KEY) ?? '{}')).toEqual({
+      'run-1': { 'unova-route-19': pair },
     })
   })
 
   it('loads saved encounters', () => {
+    localStorage.setItem(
+      ATTEMPTS_STORAGE_KEY,
+      JSON.stringify({ 'run-1': { 'unova-route-19': pair } }),
+    )
+    expect(useEncountersStore().get('unova-route-19')).toEqual(pair)
+  })
+
+  it('moves older single-attempt data into Run 1', () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ 'unova-route-19': pair }))
     expect(useEncountersStore().get('unova-route-19')).toEqual(pair)
+    expect(localStorage.getItem(STORAGE_KEY)).toBeNull()
+  })
+
+  it('keeps each attempt separate', () => {
+    const store = useEncountersStore()
+    const attempts = useAttemptsStore()
+    store.save('unova-route-19', { ...pair, placement: 'party' })
+    expect(store.partyCount).toBe(1)
+
+    attempts.add() // Run 2, selected
+    expect(store.get('unova-route-19')).toBeUndefined()
+    expect(store.partyCount).toBe(0)
+    store.save('unova-route-20', pair)
+
+    attempts.select('run-1')
+    expect(store.get('unova-route-19')?.nickname).toBe('Twin')
+    expect(store.get('unova-route-20')).toBeUndefined()
+    expect(store.partyCount).toBe(1)
+  })
+
+  it("drops a deleted attempt's encounters", async () => {
+    const store = useEncountersStore()
+    const attempts = useAttemptsStore()
+    store.save('a', pair)
+    attempts.add()
+    store.save('b', pair)
+
+    attempts.remove('run-2')
+    await nextTick()
+    const saved = JSON.parse(localStorage.getItem(ATTEMPTS_STORAGE_KEY) ?? '{}')
+    expect(Object.keys(saved)).toEqual(['run-1'])
+    expect(store.get('a')?.nickname).toBe('Twin')
+  })
+
+  it("clears player 2's Pokémon in every attempt", () => {
+    const store = useEncountersStore()
+    const attempts = useAttemptsStore()
+    store.save('a', pair)
+    attempts.add()
+    store.save('b', pair)
+    expect(store.playerTwoCount).toBe(2)
+
+    store.clearPlayerTwo()
+    expect(store.playerTwoCount).toBe(0)
+    expect(store.get('b')?.players[1]).toBeNull()
+    attempts.select('run-1')
+    expect(store.get('a')?.players[1]).toBeNull()
   })
 
   it('discards pre-soul-link data', () => {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watchEffect } from 'vue'
-import { mdiCog } from '@mdi/js'
+import { mdiChartBar, mdiCog } from '@mdi/js'
 import {
   formatSlug,
   getRegion,
@@ -13,12 +13,15 @@ import { B2W2_PROGRESSION } from '@/data/progression/b2w2'
 import { orderLocations } from '@/data/progression/order'
 import { B2W2_LEVEL_CAPS, type LevelCap } from '@/data/progression/b2w2LevelCaps'
 import { TYPE_COLORS } from '@/data/typeColors'
+import AttemptTabs from '@/components/AttemptTabs.vue'
 import LevelCapRow from '@/components/LevelCapRow.vue'
 import LocationRow from '@/components/LocationRow.vue'
 import PartyStrip from '@/components/PartyStrip.vue'
 import RunSettingsDialog from '@/components/RunSettingsDialog.vue'
+import RunStatsDialog from '@/components/RunStatsDialog.vue'
 import { PARTY_LIMIT, useEncountersStore } from '@/stores/encounters'
 import { useProgressStore } from '@/stores/progress'
+import { useAttemptsStore } from '@/stores/attempts'
 import { useSettingsStore } from '@/stores/settings'
 
 const REGION_ID = 5
@@ -26,8 +29,10 @@ const REGION_ID = 5
 const encounters = useEncountersStore()
 const progress = useProgressStore()
 const settings = useSettingsStore()
+const attempts = useAttemptsStore()
 
 const settingsOpen = ref(false)
+const statsOpen = ref(false)
 
 // Single-player runs have only the left party strip; the page reserves space for one side.
 watchEffect(() => document.body.classList.toggle('solo', !settings.soulLink))
@@ -52,10 +57,10 @@ function toItems(order: string[]) {
   }))
 }
 
-const sections = computed(() => [
-  { title: 'Story', items: toItems(B2W2_PROGRESSION.story), caps: true },
-  { title: 'Post-game', items: toItems(B2W2_PROGRESSION.postGame), caps: false },
-])
+/** Every location in one list: story, then post-game. */
+const items = computed(() =>
+  toItems([...new Set([...B2W2_PROGRESSION.story, ...B2W2_PROGRESSION.postGame])]),
+)
 
 async function load() {
   loading.value = true
@@ -96,13 +101,6 @@ onMounted(() => {
       <div class="title-row">
         <h2 class="run-name">{{ settings.runName }}</h2>
         <span
-          class="party-count"
-          :class="{ full: encounters.partyCount >= PARTY_LIMIT }"
-          aria-live="polite"
-        >
-          Party {{ encounters.partyCount }}/{{ PARTY_LIMIT }}
-        </span>
-        <span
           v-if="progress.nextCap"
           class="next-cap"
           :style="{ '--type': TYPE_COLORS[progress.nextCap.specialty] ?? '#888' }"
@@ -112,30 +110,46 @@ onMounted(() => {
           Next cap · Lv {{ progress.nextCap.level }} · {{ progress.nextCap.name }}
         </span>
         <span v-else class="next-cap done" aria-live="polite">All caps cleared</span>
-        <button
-          type="button"
-          class="run-settings"
-          aria-label="Run settings"
-          title="Run settings"
-          @click="settingsOpen = true"
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-            <path :d="mdiCog" fill="currentColor" />
-          </svg>
-        </button>
+        <span class="title-actions">
+          <button
+            type="button"
+            class="icon-button run-stats"
+            aria-label="Run stats"
+            title="Run stats"
+            @click="statsOpen = true"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path :d="mdiChartBar" fill="currentColor" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            class="icon-button run-settings"
+            aria-label="Run settings"
+            title="Run settings"
+            @click="settingsOpen = true"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path :d="mdiCog" fill="currentColor" />
+            </svg>
+          </button>
+        </span>
       </div>
+      <RunStatsDialog v-if="statsOpen" @close="statsOpen = false" />
       <RunSettingsDialog v-if="settingsOpen" @close="settingsOpen = false" />
-      <section v-for="s in sections" :key="s.title" class="group" :data-section="s.title">
-        <h3>{{ s.title }} ({{ s.items.length }})</h3>
-        <div class="rows">
-          <template v-for="(loc, i) in s.items" :key="loc.id">
-            <LocationRow :index="i + 1" :name="loc.name" :slug="loc.slug" />
-            <template v-if="s.caps">
-              <LevelCapRow v-for="cap in capsAfter.get(loc.slug) ?? []" :key="cap.id" :cap="cap" />
-            </template>
-          </template>
-        </div>
-      </section>
+      <AttemptTabs />
+      <div
+        class="rows group"
+        role="tabpanel"
+        :aria-labelledby="`attempt-tab-${attempts.activeId}`"
+        :data-attempt="attempts.activeId"
+      >
+        <!-- Keyed by attempt so each row's local state (expanded, dialogs) resets on switching. -->
+        <template v-for="(loc, i) in items" :key="`${attempts.activeId}:${loc.id}`">
+          <LocationRow :index="i + 1" :name="loc.name" :slug="loc.slug" />
+          <LevelCapRow v-for="cap in capsAfter.get(loc.slug) ?? []" :key="cap.id" :cap="cap" />
+        </template>
+      </div>
     </template>
   </section>
 </template>
@@ -164,14 +178,19 @@ h2 {
   font-weight: 600;
 }
 
-/* Gear at the end of the title row. */
-.run-settings {
+/* Stats and settings buttons at the end of the title row. */
+.title-actions {
+  display: inline-flex;
+  gap: 0.25rem;
+  margin-left: auto;
+}
+
+.icon-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 2rem;
   height: 2rem;
-  margin-left: auto;
   padding: 0.3rem;
   border: 0;
   border-radius: 50%;
@@ -181,13 +200,13 @@ h2 {
   cursor: pointer;
 }
 
-.run-settings:hover,
-.run-settings:focus-visible {
+.icon-button:hover,
+.icon-button:focus-visible {
   background: var(--color-background-mute);
   opacity: 1;
 }
 
-.run-settings svg {
+.icon-button svg {
   width: 100%;
   height: 100%;
 }

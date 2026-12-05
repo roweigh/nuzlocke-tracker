@@ -1,5 +1,5 @@
 import { computed, ref, watch } from 'vue'
-import { defineStore } from 'pinia'
+import { acceptHMRUpdate, defineStore } from 'pinia'
 
 export const SETTINGS_KEY = 'nuzlocke-tracker:settings'
 
@@ -75,3 +75,6 @@ export const useSettingsStore = defineStore('settings', () => {
 
   return { playerNames, soulLink, runName, players, displayName }
 })
+
+// Hot-reload this store in dev (otherwise new actions only appear after a full page reload).
+if (import.meta.hot) import.meta.hot.accept(acceptHMRUpdate(useSettingsStore, import.meta.hot))

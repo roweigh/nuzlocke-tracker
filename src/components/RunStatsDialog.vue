@@ -1,18 +1,34 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, useId } from 'vue'
 import { runStats } from '@/data/runStats'
+import { useAttemptsStore } from '@/stores/attempts'
 import { useEncountersStore } from '@/stores/encounters'
 import { useSettingsStore } from '@/stores/settings'
 
-/** The run's stats: encounters by status, blunders per player, and % alive of caught. */
+/**
+ * Stats: encounters by status, blunders per player, and % alive of caught. A toggle switches
+ * between the selected run and all runs combined (global).
+ */
 const emit = defineEmits<{ close: [] }>()
 
 const store = useEncountersStore()
+const attempts = useAttemptsStore()
 const settings = useSettingsStore()
 const dialog = ref<HTMLDialogElement | null>(null)
 const uid = useId()
 
-const stats = computed(() => runStats(Object.values(store.encounters)))
+type Scope = 'run' | 'all'
+const scope = ref<Scope>('run')
+const scopes = computed<{ value: Scope; label: string }[]>(() => [
+  { value: 'run', label: attempts.active.name },
+  { value: 'all', label: 'All runs' },
+])
+
+const runCount = computed(() => attempts.attempts.length)
+
+const stats = computed(() =>
+  runStats(scope.value === 'run' ? Object.values(store.encounters) : store.allEncounters),
+)
 
 interface Row {
   key: string
@@ -67,7 +83,15 @@ onMounted(() => dialog.value?.showModal())
 <template>
   <dialog ref="dialog" class="dialog" :aria-labelledby="`${uid}-title`" @close="emit('close')">
     <div class="body">
-      <h3 :id="`${uid}-title`">Run stats</h3>
+      <h3 :id="`${uid}-title`">Stats</h3>
+
+      <!-- This run / all runs -->
+      <div class="scope" role="radiogroup" aria-label="Stats for">
+        <label v-for="s in scopes" :key="s.value" :class="{ checked: scope === s.value }">
+          <input v-model="scope" type="radio" name="scope" :value="s.value" />
+          {{ s.label }}
+        </label>
+      </div>
 
       <p v-if="!stats.total" class="empty">No encounters yet.</p>
 
@@ -76,6 +100,9 @@ onMounted(() => dialog.value?.showModal())
           <h4>
             <strong>{{ stats.total }}</strong>
             {{ stats.total === 1 ? 'encounter' : 'encounters' }}
+            <span v-if="scope === 'all'" class="runs">
+              across {{ runCount }} {{ runCount === 1 ? 'run' : 'runs' }}
+            </span>
           </h4>
           <div
             v-for="r in encounterRows"
@@ -156,6 +183,57 @@ onMounted(() => dialog.value?.showModal())
 h3 {
   font-size: 1.1rem;
   font-weight: 600;
+}
+
+/* Segmented toggle: this run / all runs. */
+.scope {
+  display: flex;
+}
+
+.scope label {
+  flex: 1;
+  position: relative;
+  padding: 0.35rem 0.75rem;
+  border: 1px solid var(--color-border);
+  background: var(--color-background-soft);
+  font-size: 0.9rem;
+  text-align: center;
+  cursor: pointer;
+  user-select: none;
+}
+
+.scope label + label {
+  border-left: 0;
+}
+
+.scope label:first-child {
+  border-radius: 6px 0 0 6px;
+}
+
+.scope label:last-child {
+  border-radius: 0 6px 6px 0;
+}
+
+.scope label.checked {
+  background: hsla(160, 100%, 30%, 1);
+  color: #fff;
+  font-weight: 600;
+}
+
+.scope label:has(input:focus-visible) {
+  outline: 2px solid hsla(160, 100%, 37%, 1);
+  outline-offset: 2px;
+}
+
+.scope input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.runs {
+  font-weight: 400;
+  opacity: 0.7;
 }
 
 .empty {

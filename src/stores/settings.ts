@@ -10,12 +10,15 @@ interface Settings {
   playerNames: [string, string]
   /** Soul link (two players, linked encounters) or a regular single-player nuzlocke. */
   soulLink: boolean
+  /** Randomizer run: boss teams and per-location Pokémon don't apply, so they're hidden. */
+  randomized: boolean
   runName: string
 }
 
 const defaults = (): Settings => ({
   playerNames: ['Player 1', 'Player 2'],
   soulLink: true,
+  randomized: false,
   runName: DEFAULT_RUN_NAME,
 })
 
@@ -31,6 +34,7 @@ function load(): Settings {
           ? [String(names[0]), String(names[1])]
           : d.playerNames,
       soulLink: typeof parsed.soulLink === 'boolean' ? parsed.soulLink : d.soulLink,
+      randomized: typeof parsed.randomized === 'boolean' ? parsed.randomized : d.randomized,
       runName:
         typeof parsed.runName === 'string' && parsed.runName.trim() ? parsed.runName : d.runName,
     }
@@ -44,10 +48,11 @@ export const useSettingsStore = defineStore('settings', () => {
   const initial = load()
   const playerNames = ref<[string, string]>(initial.playerNames)
   const soulLink = ref(initial.soulLink)
+  const randomized = ref(initial.randomized)
   const runName = ref(initial.runName)
 
   watch(
-    [playerNames, soulLink, runName],
+    [playerNames, soulLink, randomized, runName],
     () => {
       try {
         localStorage.setItem(
@@ -55,6 +60,7 @@ export const useSettingsStore = defineStore('settings', () => {
           JSON.stringify({
             playerNames: playerNames.value,
             soulLink: soulLink.value,
+            randomized: randomized.value,
             runName: runName.value,
           }),
         )
@@ -73,7 +79,7 @@ export const useSettingsStore = defineStore('settings', () => {
     return playerNames.value[i].trim() || `Player ${i + 1}`
   }
 
-  return { playerNames, soulLink, runName, players, displayName }
+  return { playerNames, soulLink, randomized, runName, players, displayName }
 })
 
 // Hot-reload this store in dev (otherwise new actions only appear after a full page reload).

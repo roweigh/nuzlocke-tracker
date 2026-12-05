@@ -126,6 +126,11 @@ export const useEncountersStore = defineStore('encounters', () => {
   /** The selected attempt's encounters. */
   const encounters = computed(() => all.value[attempts.activeId]!)
 
+  /** Every encounter across all attempts (for global stats). */
+  const allEncounters = computed(() =>
+    Object.values(all.value).flatMap((byLocation) => Object.values(byLocation)),
+  )
+
   // A deleted attempt's encounters go with it.
   watch(
     () => attempts.attempts.map((a) => a.id),
@@ -314,6 +319,7 @@ export const useEncountersStore = defineStore('encounters', () => {
     addToParty,
     playerTwoCount,
     clearPlayerTwo,
+    allEncounters,
     partyBlockReason,
     partyTypeDuplicates,
     fillMissingTypes,

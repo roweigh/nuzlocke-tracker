@@ -11,6 +11,7 @@ import {
 } from '@/api/pokeapi'
 import { B2W2_PROGRESSION } from '@/data/progression/b2w2'
 import { orderLocations } from '@/data/progression/order'
+import { STARTER_NAME, STARTER_SLUG } from '@/data/progression/starter'
 import { B2W2_LEVEL_CAPS, type LevelCap } from '@/data/progression/b2w2LevelCaps'
 import { TYPE_COLORS } from '@/data/typeColors'
 import AttemptTabs from '@/components/AttemptTabs.vue'
@@ -19,7 +20,7 @@ import LocationRow from '@/components/LocationRow.vue'
 import PartyStrip from '@/components/PartyStrip.vue'
 import RunSettingsDialog from '@/components/RunSettingsDialog.vue'
 import RunStatsDialog from '@/components/RunStatsDialog.vue'
-import { PARTY_LIMIT, useEncountersStore } from '@/stores/encounters'
+import { useEncountersStore } from '@/stores/encounters'
 import { useProgressStore } from '@/stores/progress'
 import { useAttemptsStore } from '@/stores/attempts'
 import { useSettingsStore } from '@/stores/settings'
@@ -57,10 +58,11 @@ function toItems(order: string[]) {
   }))
 }
 
-/** Every location in one list: story, then post-game. */
-const items = computed(() =>
-  toItems([...new Set([...B2W2_PROGRESSION.story, ...B2W2_PROGRESSION.postGame])]),
-)
+/** Every location in one list: the starter, then the story, then post-game. */
+const items = computed(() => [
+  { id: STARTER_SLUG, slug: STARTER_SLUG, name: STARTER_NAME },
+  ...toItems([...new Set([...B2W2_PROGRESSION.story, ...B2W2_PROGRESSION.postGame])]),
+])
 
 async function load() {
   loading.value = true

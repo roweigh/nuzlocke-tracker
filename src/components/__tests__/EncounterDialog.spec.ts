@@ -49,6 +49,9 @@ beforeEach(() => {
     species('patrat', 504),
     species('purrloin', 509),
     species('lillipup', 506),
+    species('snivy', 495),
+    species('tepig', 498),
+    species('oshawott', 501),
   ])
   vi.mocked(getPokemonTypes).mockImplementation((id) =>
     Promise.resolve(TYPES[id] ? [TYPES[id]!] : []),
@@ -97,7 +100,7 @@ describe('EncounterDialog', () => {
     expect(boxes).toHaveLength(2)
     for (const box of boxes) {
       expect(box.props('suggested').map((o) => o.label)).toEqual(['Patrat', 'Purrloin', 'Basculin'])
-      expect(box.props('all')).toHaveLength(5)
+      expect(box.props('all')).toHaveLength(8)
     }
   })
 
@@ -373,6 +376,50 @@ describe('EncounterDialog', () => {
       const saved = wrapper.emitted('save')![0]![0] as Encounter
       expect(saved.players[0]).toMatchObject({ species: 'patrat' })
       expect(saved.players[1]).toBeNull()
+    })
+  })
+
+  it('has no "Found here" suggestions in a randomized run', async () => {
+    useSettingsStore().randomized = true
+    vi.mocked(getLocationSpecies).mockClear()
+    const wrapper = await mountDialog()
+
+    for (const box of wrapper.findAllComponents(PokemonCombobox)) {
+      expect(box.props('suggested')).toEqual([])
+      expect(box.props('all')).toHaveLength(8) // the full list is still there
+    }
+    expect(getLocationSpecies).not.toHaveBeenCalled()
+  })
+
+  describe('starter', () => {
+    const suggested = (w: VueWrapper) =>
+      w
+        .findAllComponents(PokemonCombobox)[0]!
+        .props('suggested')
+        .map((o) => o.label)
+
+    it('offers just the three starters on the Starter row, without asking PokéAPI', async () => {
+      vi.mocked(getLocationSpecies).mockClear()
+      const wrapper = await mountDialog({ locationSlug: 'starter', locationName: 'Starter' })
+
+      expect(suggested(wrapper)).toEqual(['Snivy', 'Tepig', 'Oshawott'])
+      expect(getLocationSpecies).not.toHaveBeenCalled()
+      expect(wrapper.get('h3').text()).toContain('Starter')
+    })
+
+    it("leaves the starters out of Aspertia City's suggestions", async () => {
+      vi.mocked(getLocationSpecies).mockResolvedValue([
+        pokemon('snivy', 495),
+        pokemon('tepig', 498),
+        pokemon('oshawott', 501),
+        pokemon('basculin-red-striped', 550),
+      ])
+      const wrapper = await mountDialog({
+        locationSlug: 'aspertia-city',
+        locationName: 'Aspertia City',
+      })
+
+      expect(suggested(wrapper)).toEqual(['Basculin'])
     })
   })
 

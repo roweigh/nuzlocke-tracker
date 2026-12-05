@@ -71,6 +71,15 @@ describe('RunSettingsDialog', () => {
     expect(wrapper.emitted('close')).toHaveLength(1)
   })
 
+  it('turns Randomized on and off', async () => {
+    const wrapper = mountDialog()
+    expect(input(wrapper, 'randomized').checked).toBe(false)
+
+    await wrapper.get('input[name="randomized"]').setValue(true)
+    await wrapper.get('form').trigger('submit')
+    expect(useSettingsStore().randomized).toBe(true)
+  })
+
   it('discards changes on Cancel', async () => {
     const wrapper = mountDialog()
     await wrapper.get('input[name="run-name"]').setValue('Nope')

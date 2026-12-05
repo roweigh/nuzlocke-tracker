@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { trainerSpriteUrl, type LevelCap } from '@/data/progression/b2w2LevelCaps'
 import { useProgressStore } from '@/stores/progress'
+import { useSettingsStore } from '@/stores/settings'
 import TeamMon from './TeamMon.vue'
 import TypeChips from './TypeChips.vue'
 
@@ -12,16 +13,17 @@ import TypeChips from './TypeChips.vue'
 const props = defineProps<{ cap: LevelCap }>()
 
 const progress = useProgressStore()
+const settings = useSettingsStore()
 
 const beaten = computed(() => progress.isBeaten(props.cap.id))
 const isNext = computed(() => progress.nextCap?.id === props.cap.id)
 const specialty = computed(() => [{ name: props.cap.specialty, id: 0 }])
 
-/** Strongest first; ties keep the table's (battle) order. */
+/** Weakest first, so the ace sits last (next to the level cap); ties keep battle order. */
 const team = computed(() =>
   props.cap.team
     .map((m, i) => ({ m, i }))
-    .sort((a, b) => b.m.level - a.m.level || a.i - b.i)
+    .sort((a, b) => a.m.level - b.m.level || a.i - b.i)
     .map(({ m }) => m),
 )
 
@@ -69,7 +71,8 @@ const ariaLabel = computed(
 
     <span class="spacer" />
 
-    <ul class="team" :aria-label="`${cap.name}'s team`">
+    <!-- Randomizer runs: the teams aren't what the game will use, so they're hidden. -->
+    <ul v-if="!settings.randomized" class="team" :aria-label="`${cap.name}'s team`">
       <TeamMon v-for="(m, i) in team" :key="i" :member="m" />
     </ul>
 

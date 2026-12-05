@@ -13,6 +13,7 @@ const uid = useId()
 
 // Draft (applied on Save, discarded on Cancel).
 const soulLink = ref(settings.soulLink)
+const randomized = ref(settings.randomized)
 const runName = ref(settings.runName)
 const names = ref<[string, string]>([...settings.playerNames])
 
@@ -32,6 +33,7 @@ function onSave() {
   settings.runName = runName.value.trim()
   settings.playerNames = [names.value[0], names.value[1]]
   settings.soulLink = soulLink.value
+  settings.randomized = randomized.value
   if (turningOff) encounters.clearPlayerTwo()
   emit('close')
 }
@@ -50,6 +52,20 @@ onMounted(() => dialog.value?.showModal())
           <span class="muted">Two players, linked encounters</span>
         </span>
         <input v-model="soulLink" type="checkbox" name="soul-link" class="switch" role="switch" />
+      </label>
+
+      <label class="switch-row">
+        <span class="switch-text">
+          <span class="label-strong">Randomized</span>
+          <span class="muted">Hides boss teams and the Pokémon found at each location</span>
+        </span>
+        <input
+          v-model="randomized"
+          type="checkbox"
+          name="randomized"
+          class="switch"
+          role="switch"
+        />
       </label>
 
       <label class="field">

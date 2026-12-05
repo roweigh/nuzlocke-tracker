@@ -5,6 +5,7 @@ import LevelCapRow from '../LevelCapRow.vue'
 import { getPokemonTypes } from '@/api/pokeapi'
 import { B2W2_LEVEL_CAPS } from '@/data/progression/b2w2LevelCaps'
 import { useProgressStore } from '@/stores/progress'
+import { useSettingsStore } from '@/stores/settings'
 
 vi.mock('@/api/pokeapi', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/api/pokeapi')>()
@@ -50,20 +51,20 @@ describe('LevelCapRow', () => {
     ])
   })
 
-  it('lists the team strongest first, without visible levels', async () => {
+  it('lists the team weakest first (ace last), without visible levels', async () => {
     const wrapper = mountRow()
     await flushPromises()
 
-    expect(dexIds(wrapper)).toEqual([506, 504]) // Lillipup 13, Patrat 11
+    expect(dexIds(wrapper)).toEqual([504, 506]) // Patrat 11, Lillipup 13
     expect(wrapper.find('.team .level').exists()).toBe(false)
     // Level and types (from PokéAPI) are in the tooltip.
     expect(wrapper.findAll('.team-mon').map((m) => m.attributes('title'))).toEqual([
-      'Lillipup · Lv 13 · Normal',
       'Patrat · Lv 11 · Normal',
+      'Lillipup · Lv 13 · Normal',
     ])
 
-    // Ties keep battle order: Iris's Haxorus (59) first, then her Lv 57s as listed.
-    expect(dexIds(mountRow('iris'))).toEqual([612, 635, 621, 306, 567, 131])
+    // Ties keep battle order: Iris's Lv 57s as listed, then her Haxorus (59) last.
+    expect(dexIds(mountRow('iris'))).toEqual([635, 621, 306, 567, 131, 612])
   })
 
   it('toggles beaten on click and with the keyboard', async () => {
@@ -100,6 +101,15 @@ describe('LevelCapRow', () => {
     expect(second.classes()).toContain('next')
   })
 
+  it('hides the team in a randomized run, keeping the level cap', () => {
+    useSettingsStore().randomized = true
+    const wrapper = mountRow()
+
+    expect(wrapper.find('.team').exists()).toBe(false)
+    expect(wrapper.get('.cap-level').text()).toBe('13')
+    expect(wrapper.get('.info .name').text()).toBe('Cheren')
+  })
+
   it('hides the trainer sprite if it fails to load', async () => {
     const wrapper = mountRow()
     await wrapper.get('.trainer img').trigger('error')
@@ -112,8 +122,8 @@ describe('LevelCapRow', () => {
     await flushPromises()
 
     expect(wrapper.findAll('.team-mon').map((m) => m.attributes('title'))).toEqual([
-      'Lillipup · Lv 13',
       'Patrat · Lv 11',
+      'Lillipup · Lv 13',
     ])
   })
 })

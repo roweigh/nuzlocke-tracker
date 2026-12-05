@@ -4,6 +4,7 @@ import { createPinia, setActivePinia, type Pinia } from 'pinia'
 import RunStatsDialog from '../RunStatsDialog.vue'
 import { useEncountersStore, type Encounter } from '@/stores/encounters'
 import { useSettingsStore } from '@/stores/settings'
+import { useAttemptsStore } from '@/stores/attempts'
 
 let pinia: Pinia
 
@@ -85,6 +86,33 @@ describe('RunStatsDialog', () => {
     const wrapper = mountDialog()
     expect(wrapper.get('[data-section="encounters"] h4').text()).toBe('1 encounter')
     expect(wrapper.find('.alive-of-caught').exists()).toBe(false)
+  })
+
+  it('switches between this run and all runs combined', async () => {
+    save('a', 'caught')
+    save('b', 'fainted', 0)
+    useAttemptsStore().add() // Run 2, selected
+    save('c', 'caught')
+    const wrapper = mountDialog()
+
+    const labels = wrapper.findAll('.scope label').map((l) => l.text())
+    expect(labels).toEqual(['Run 2', 'All runs'])
+
+    // This run (default): just Run 2's one encounter.
+    expect(wrapper.get('[data-section="encounters"] h4').text()).toBe('1 encounter')
+    expect(wrapper.find('[data-section="blunders"]').exists()).toBe(false)
+
+    // All runs: both runs' encounters and Run 1's blunder.
+    await wrapper.get('input[value="all"]').setValue()
+    expect(wrapper.get('[data-section="encounters"] h4').text().replace(/\s+/g, ' ')).toBe(
+      '3 encounters across 2 runs',
+    )
+    expect(rows(wrapper, 'encounters').map((r) => [r.stat, r.value])).toEqual([
+      ['alive', '2'],
+      ['dead', '1'],
+    ])
+    expect(rows(wrapper, 'blunders').map((r) => [r.label, r.value])).toEqual([['Roy', '1']])
+    expect(wrapper.get('.alive-of-caught').text()).toBe('67% alive of caught')
   })
 
   it('closes', async () => {

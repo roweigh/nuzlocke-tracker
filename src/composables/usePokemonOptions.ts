@@ -7,13 +7,16 @@ import {
   type NamedResource,
 } from '@/api/pokeapi'
 import { B2W2_VERSIONS } from '@/data/progression/b2w2'
+import { B2W2_STARTERS, STARTER_LOCATION_SLUG, STARTER_SLUG } from '@/data/progression/starter'
 import type { PokemonOption } from '@/components/PokemonCombobox.vue'
+import { useSettingsStore } from '@/stores/settings'
 
 /**
  * Species options for a Pokémon picker at a location: the species found there first
  * (`suggestions`), and every Gen I–V species (`allOptions`). Call `load()` once mounted.
  */
 export function usePokemonOptions(locationSlug: () => string) {
+  const settings = useSettingsStore()
   const allSpecies = ref<NamedResource[]>([])
   const speciesError = ref<string | null>(null)
   const locationPokemon = ref<NamedResource[]>([])
@@ -52,10 +55,24 @@ export function usePokemonOptions(locationSlug: () => string) {
 
   const allOptions = computed(() => allSpecies.value.map(toOption))
 
+  /**
+   * Pokémon found at a location. The Starter row offers just the starters; Aspertia City (where
+   * PokéAPI lists the starters as gifts) leaves them out.
+   */
+  async function locationSuggestions(slug: string): Promise<NamedResource[]> {
+    // Randomizer runs: what's found where is random, so there's no "Found here" group.
+    if (settings.randomized) return []
+    if (slug === STARTER_SLUG) return B2W2_STARTERS
+    const found = await getLocationSpecies(slug, B2W2_VERSIONS)
+    if (slug !== STARTER_LOCATION_SLUG) return found
+    const starters = new Set(B2W2_STARTERS.map((s) => s.name))
+    return found.filter((p) => !starters.has(p.name))
+  }
+
   async function load() {
     const [speciesResult, locationResult] = await Promise.allSettled([
       listSpecies(),
-      getLocationSpecies(locationSlug(), B2W2_VERSIONS),
+      locationSuggestions(locationSlug()),
     ])
 
     if (speciesResult.status === 'fulfilled') allSpecies.value = speciesResult.value

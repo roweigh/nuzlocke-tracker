@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { createPinia, setActivePinia, type Pinia } from 'pinia'
 import PokemonDialog from '../PokemonDialog.vue'
 import PokemonCombobox from '../PokemonCombobox.vue'
 import { getLocationSpecies, getNextEvolutions, getPokemonTypes, listSpecies } from '@/api/pokeapi'
@@ -31,7 +32,12 @@ const TYPES: Record<number, { name: string; id: number }[]> = {
   ],
 }
 
+let pinia: Pinia
+
 beforeEach(() => {
+  localStorage.clear()
+  pinia = createPinia()
+  setActivePinia(pinia)
   vi.mocked(listSpecies).mockResolvedValue([
     species('patrat', 504),
     species('purrloin', 509),
@@ -55,6 +61,7 @@ async function mountDialog(initial: PlayerPokemon | null = null) {
       player: 'Sam',
       initial,
     },
+    global: { plugins: [pinia] },
   })
   await flushPromises()
   return wrapper

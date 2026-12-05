@@ -14,6 +14,7 @@ describe('settings store', () => {
     expect(settings.playerNames).toEqual(['Player 1', 'Player 2'])
     expect(settings.displayName(1)).toBe('Player 2')
     expect(settings.soulLink).toBe(true)
+    expect(settings.randomized).toBe(false)
     expect(settings.players).toEqual([0, 1])
     expect(settings.runName).toBe(DEFAULT_RUN_NAME)
   })
@@ -22,12 +23,14 @@ describe('settings store', () => {
     const settings = useSettingsStore()
     settings.playerNames[0] = 'Roy'
     settings.soulLink = false
+    settings.randomized = true
     settings.runName = 'Roy solo'
     await nextTick()
 
     expect(JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}')).toEqual({
       playerNames: ['Roy', 'Player 2'],
       soulLink: false,
+      randomized: true,
       runName: 'Roy solo',
     })
 
@@ -35,6 +38,7 @@ describe('settings store', () => {
     const reloaded = useSettingsStore()
     expect(reloaded.displayName(0)).toBe('Roy')
     expect(reloaded.soulLink).toBe(false)
+    expect(reloaded.randomized).toBe(true)
     expect(reloaded.runName).toBe('Roy solo')
   })
 

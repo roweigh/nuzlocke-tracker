@@ -25,6 +25,7 @@ const fakeRegion = {
     loc('unova-route-19', 2),
     loc('aspertia-city', 3),
     loc('accumula-gate', 4),
+    loc('floccesy-ranch', 5),
   ],
   main_generation: { name: 'generation-v', url: '' },
   pokedexes: [],
@@ -54,7 +55,7 @@ describe('HomeView', () => {
 
     // One list, story then post-game, with no section headings.
     const names = wrapper.findAll('.rows .row .name').map((n) => n.text())
-    expect(names).toEqual(['Aspertia City', 'Route 19', 'Route 1'])
+    expect(names).toEqual(['Starter', 'Aspertia City', 'Route 19', 'Floccesy Ranch', 'Route 1'])
     expect(wrapper.find('[data-section]').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('Story')
     expect(wrapper.text()).not.toContain('Post-game')
@@ -77,35 +78,18 @@ describe('HomeView', () => {
         ? `cap:${(el as HTMLElement).dataset.cap}`
         : el.querySelector('.name')?.textContent?.trim(),
     )
-    expect(order).toEqual(['Aspertia City', 'cap:cheren', 'Route 19', 'Route 1'])
+    expect(order).toEqual([
+      'Starter',
+      'Aspertia City',
+      'Route 19',
+      'Floccesy Ranch',
+      'cap:cheren',
+      'Route 1',
+    ])
 
     expect(wrapper.get('.next-cap').text()).toBe('Next cap · Lv 13 · Cheren')
     await wrapper.get('.cap-row[data-cap="cheren"]').trigger('click')
     expect(wrapper.get('.next-cap').text()).toBe('Next cap · Lv 18 · Roxie')
-  })
-
-  it('shows the party counter', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn<FetchStub>().mockResolvedValue({ ok: true, json: () => Promise.resolve(fakeRegion) }),
-    )
-    const pinia = createPinia()
-    const wrapper = mount(HomeView, { global: { plugins: [pinia] } })
-    await flushPromises()
-
-    expect(wrapper.get('.party-count').text()).toBe('Party 0/6')
-
-    useEncountersStore(pinia).save('unova-route-19', {
-      status: 'caught',
-      placement: 'party',
-      players: [
-        { species: 'patrat', speciesId: 504 },
-        { species: 'purrloin', speciesId: 509 },
-      ],
-    })
-    await wrapper.vm.$nextTick()
-
-    expect(wrapper.get('.party-count').text()).toBe('Party 1/6')
   })
 
   const mountHome = async () => {
@@ -188,11 +172,12 @@ describe('HomeView', () => {
     })
     await wrapper.vm.$nextTick()
 
+    const partySize = () => wrapper.findAll('aside.party-strip.left .slot.filled').length
     const tabs = () =>
       wrapper.findAll('[role="tab"]').map((t) => [t.text(), t.attributes('aria-selected')])
     expect(tabs()).toEqual([['Run 1', 'true']])
     expect(wrapper.get('[role="tabpanel"]').attributes('aria-labelledby')).toBe('attempt-tab-run-1')
-    expect(wrapper.get('.party-count').text()).toBe('Party 1/6')
+    expect(partySize()).toBe(1)
 
     await wrapper.get('button.add-attempt').trigger('click')
     expect(tabs()).toEqual([
@@ -200,13 +185,13 @@ describe('HomeView', () => {
       ['Run 2', 'true'],
     ])
     // Fresh attempt: nothing logged, empty party.
-    expect(wrapper.findAll('.rows .row button.add').length).toBe(3)
-    expect(wrapper.get('.party-count').text()).toBe('Party 0/6')
+    expect(wrapper.findAll('.rows .row button.add').length).toBe(5)
+    expect(partySize()).toBe(0)
 
     // Back to Run 1: its encounter is still there.
     await wrapper.findAll('[role="tab"]')[0]!.trigger('click')
-    expect(wrapper.get('.party-count').text()).toBe('Party 1/6')
-    expect(wrapper.findAll('.rows .row button.add').length).toBe(2)
+    expect(partySize()).toBe(1)
+    expect(wrapper.findAll('.rows .row button.add').length).toBe(4)
     wrapper.unmount()
   })
 

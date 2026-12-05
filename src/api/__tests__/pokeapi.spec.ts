@@ -7,6 +7,7 @@ import {
   getLocationSpecies,
   generationNumber,
   getNextEvolutions,
+  getSpeciesFlags,
   getPokemonTypes,
   getRegion,
   idFromUrl,
@@ -337,5 +338,25 @@ describe('getNextEvolutions', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2) // species + chain
     await getNextEvolutions(510)
     expect(fetchMock).toHaveBeenCalledTimes(3) // species only; chain reused
+  })
+})
+
+describe('getSpeciesFlags', () => {
+  it('reads the legendary and mythical flags, cached per species', async () => {
+    const data: Record<string, unknown> = {
+      [`${BASE_URL}/pokemon-species/243`]: { is_legendary: true, is_mythical: false },
+      [`${BASE_URL}/pokemon-species/494`]: { is_legendary: false, is_mythical: true },
+    }
+    const fetchMock = vi
+      .fn<FetchStub>()
+      .mockImplementation((url) =>
+        Promise.resolve({ ok: true, json: () => Promise.resolve(data[url]) }),
+      )
+    vi.stubGlobal('fetch', fetchMock)
+
+    expect(await getSpeciesFlags(243)).toEqual({ legendary: true, mythical: false })
+    expect(await getSpeciesFlags(494)).toEqual({ legendary: false, mythical: true })
+    await getSpeciesFlags(243)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 })

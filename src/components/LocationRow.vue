@@ -15,6 +15,7 @@ import PanelMon from './PanelMon.vue'
 import PokemonDialog from './PokemonDialog.vue'
 import PokemonSprite from './PokemonSprite.vue'
 import FaintedByDialog from './FaintedByDialog.vue'
+import CulpritGifDialog from './CulpritGifDialog.vue'
 
 const props = defineProps<{
   index: number
@@ -147,7 +148,13 @@ function onFaintedBy(faintedBy: 0 | 1 | 'shared') {
   if (!ask) return
   if (ask.kind === 'kill') store.setOutcome(props.slug, 'fainted', faintedBy)
   else finishSave({ ...ask.encounter, faintedBy })
+  // Then the joke GIF (none for a shared responsibility).
+  const saved = encounter.value
+  if (saved && faintedBy !== 'shared') gifFor.value = { encounter: saved, faintedBy }
 }
+
+/** The joke GIF popup shown after picking who fainted. */
+const gifFor = ref<{ encounter: Encounter; faintedBy: 0 | 1 } | null>(null)
 
 // --- Per-Pokémon editor (opened by clicking a panel sprite) ----------------------------------
 const editingSide = ref<0 | 1 | null>(null)
@@ -302,6 +309,13 @@ function onSavePokemon(pokemon: PlayerPokemon) {
       :encounter="askFainted.kind === 'edit' ? askFainted.encounter : encounter!"
       @pick="onFaintedBy"
       @close="askFainted = null"
+    />
+
+    <CulpritGifDialog
+      v-if="gifFor"
+      :encounter="gifFor.encounter"
+      :fainted-by="gifFor.faintedBy"
+      @close="gifFor = null"
     />
 
     <PokemonDialog

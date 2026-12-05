@@ -187,10 +187,18 @@ interface EvolutionChain {
 
 interface PokemonSpecies {
   evolution_chain: { url: string } | null
+  is_legendary: boolean
+  is_mythical: boolean
 }
 
 const chainCache = new Map<string, Promise<EvolutionChain>>()
 const evolutionsCache = new Map<string, Promise<NamedResource[]>>()
+const speciesFlagsCache = new Map<string, Promise<SpeciesFlags>>()
+
+export interface SpeciesFlags {
+  legendary: boolean
+  mythical: boolean
+}
 
 /** Fetches through `cache`, forgetting the entry if the request fails (so it can be retried). */
 function cachedFetch<T>(cache: Map<string, Promise<T>>, key: string, fetcher: () => Promise<T>) {
@@ -231,6 +239,14 @@ export function getNextEvolutions(speciesId: number, maxId = 649): Promise<Named
   })
 }
 
+/** Whether a species is legendary or mythical (PokéAPI species flags). Cached per species. */
+export function getSpeciesFlags(speciesId: number): Promise<SpeciesFlags> {
+  return cachedFetch(speciesFlagsCache, String(speciesId), async () => {
+    const species = await getJson<PokemonSpecies>(`/pokemon-species/${speciesId}`)
+    return { legendary: !!species.is_legendary, mythical: !!species.is_mythical }
+  })
+}
+
 /** Test helper: forget cached API responses. */
 export function clearCache(): void {
   speciesCache = null
@@ -238,6 +254,7 @@ export function clearCache(): void {
   typesCache.clear()
   chainCache.clear()
   evolutionsCache.clear()
+  speciesFlagsCache.clear()
 }
 
 const SPRITE_BASE = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon'

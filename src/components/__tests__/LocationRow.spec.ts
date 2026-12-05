@@ -5,6 +5,7 @@ import LocationRow from '../LocationRow.vue'
 import EncounterDialog from '../EncounterDialog.vue'
 import PokemonDialog from '../PokemonDialog.vue'
 import FaintedByDialog from '../FaintedByDialog.vue'
+import CulpritGifDialog from '../CulpritGifDialog.vue'
 import { PARTY_LIMIT, useEncountersStore } from '@/stores/encounters'
 import { useSettingsStore } from '@/stores/settings'
 import { mdiPackageVariant, mdiSkull } from '@mdi/js'
@@ -33,6 +34,12 @@ async function kill(w: ReturnType<typeof mount>, who: 0 | 1 | 'shared' = 'shared
   await w.get('.qa.fainted').trigger('click')
   w.getComponent(FaintedByDialog).vm.$emit('pick', who)
   await w.vm.$nextTick()
+  // Dismiss the joke GIF that follows (none for a shared responsibility).
+  const gif = w.findComponent(CulpritGifDialog)
+  if (gif.exists()) {
+    gif.vm.$emit('close')
+    await w.vm.$nextTick()
+  }
 }
 
 beforeEach(() => {
@@ -318,6 +325,13 @@ describe('LocationRow "Who fainted?"', () => {
 
     expect(store.get('unova-route-19')).toMatchObject({ status: 'fainted', faintedBy: 1 })
     expect(wrapper.findComponent(FaintedByDialog).exists()).toBe(false)
+
+    // Then the joke GIF, closed with OK.
+    const gif = wrapper.getComponent(CulpritGifDialog)
+    expect(gif.props('faintedBy')).toBe(1)
+    gif.vm.$emit('close')
+    await wrapper.vm.$nextTick()
+    expect(wrapper.findComponent(CulpritGifDialog).exists()).toBe(false)
     expect(badges(wrapper)).toEqual([false, true])
     expect(wrapper.get('.panel .culprit-overlay').attributes('title')).toBe('Fainted in battle')
     // Only the panel sprite: the row header's small sprites stay unmarked.
@@ -326,9 +340,13 @@ describe('LocationRow "Who fainted?"', () => {
 
   it('puts the badge on neither for a shared responsibility', async () => {
     const wrapper = mountRow()
-    await kill(wrapper, 'shared')
+    await wrapper.get('.qa.fainted').trigger('click')
+    wrapper.getComponent(FaintedByDialog).vm.$emit('pick', 'shared')
+    await wrapper.vm.$nextTick()
 
     expect(useEncountersStore().get('unova-route-19')?.faintedBy).toBe('shared')
+    // No joke GIF for a shared responsibility.
+    expect(wrapper.findComponent(CulpritGifDialog).exists()).toBe(false)
     expect(badges(wrapper)).toEqual([false, false])
     expect(headerOverlays(wrapper)).toEqual([false, false])
   })
@@ -341,6 +359,7 @@ describe('LocationRow "Who fainted?"', () => {
 
     expect(useEncountersStore().get('unova-route-19')?.status).toBe('caught')
     expect(wrapper.findComponent(FaintedByDialog).exists()).toBe(false)
+    expect(wrapper.findComponent(CulpritGifDialog).exists()).toBe(false)
   })
 
   it('clears the culprit when the pair is revived', async () => {
@@ -381,6 +400,7 @@ describe('LocationRow "Who fainted?"', () => {
     await wrapper.vm.$nextTick()
 
     expect(store.get('unova-route-19')).toMatchObject({ status: 'fainted', faintedBy: 0 })
+    expect(wrapper.getComponent(CulpritGifDialog).props('faintedBy')).toBe(0)
     expect(wrapper.findComponent(EncounterDialog).exists()).toBe(false)
     expect(badges(wrapper)).toEqual([true, false])
   })
@@ -391,6 +411,7 @@ describe('LocationRow "Who fainted?"', () => {
     await wrapper.get('.qa.fainted').trigger('click')
 
     expect(wrapper.findComponent(FaintedByDialog).exists()).toBe(false)
+    expect(wrapper.findComponent(CulpritGifDialog).exists()).toBe(false)
     expect(useEncountersStore().get('unova-route-19')?.status).toBe('fainted')
   })
 })

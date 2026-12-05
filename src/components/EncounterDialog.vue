@@ -177,7 +177,8 @@ async function onSave() {
   // needs them, including for boxed pairs that move into the party later).
   if (caught) await Promise.all(typeLoads)
 
-  const players = PLAYERS.map(readSide)
+  // A side that isn't in this run (player 2 when not a soul link) is always blank.
+  const players = PLAYERS.map((i) => (settings.players.includes(i) ? readSide(i) : null))
   const error = players.find((p): p is string => typeof p === 'string')
   if (error) {
     formError.value = error
@@ -207,12 +208,14 @@ onMounted(() => {
       <h3 :id="`${uid}-title`">{{ initial ? 'Edit' : 'Add' }} encounter — {{ locationName }}</h3>
 
       <label class="field">
-        <span class="label-strong">Nickname <span class="muted">(shared)</span></span>
+        <span class="label-strong"
+          >Nickname <span v-if="settings.soulLink" class="muted">(shared)</span></span
+        >
         <input v-model="nickname" name="nickname" maxlength="12" autocomplete="off" />
       </label>
 
       <div class="columns">
-        <fieldset v-for="i in PLAYERS" :key="i" class="side" :data-player="i">
+        <fieldset v-for="i in settings.players" :key="i" class="side" :data-player="i">
           <legend>{{ settings.displayName(i) }}</legend>
 
           <div class="field">
@@ -459,7 +462,7 @@ select {
   flex: 0 0 5.5rem;
 }
 
-/* Two player columns; stack on narrow screens. */
+/* One column per player (two for a soul link); stack on narrow screens. */
 .columns {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));

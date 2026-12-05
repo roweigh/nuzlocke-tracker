@@ -75,9 +75,9 @@ const { types } = usePokemonTypes(() => props.pokemon?.speciesId)
         <TypeChips :types="clashTypes" />
       </div>
       <p class="tip-sub">Also in the party:</p>
-      <ul class="tip-list">
+      <ul class="tip-list" :class="{ 'no-player': clash.others.every((o) => !o.player) }">
         <li v-for="(o, i) in clash.others" :key="i">
-          <span class="tip-player">{{ o.player }}</span>
+          <span v-if="o.player" class="tip-player">{{ o.player }}</span>
           <span class="tip-mon">
             <strong>{{ o.nickname || o.species }}</strong>
             <span v-if="o.nickname" class="tip-species">({{ o.species }})</span>
@@ -237,6 +237,11 @@ const { types } = usePokemonTypes(() => props.pokemon?.speciesId)
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* Single-player run: just the names, one column. */
+.tip-list.no-player {
+  grid-template-columns: 1fr;
 }
 
 .tip-list li {

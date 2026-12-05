@@ -31,7 +31,10 @@ function ordered(e: Encounter) {
 }
 
 function label(e: Encounter) {
-  const species = e.players.map((p) => (p ? formatSlug(p.species) : '—')).join(' / ')
+  const species = e.players
+    .filter((p) => !!p)
+    .map((p) => formatSlug(p!.species))
+    .join(' / ')
   return e.nickname ? `${e.nickname} (${species})` : species
 }
 
@@ -119,6 +122,8 @@ onMounted(() => dialog.value?.showModal())
 .dialog {
   /* Size of the menu icons (1 = native 40×30). Everything icon-related below follows it. */
   --icon-scale: 1.5;
+  /* Size of the selected-pair circle relative to the icons (1 = 2rem at icon scale 1). */
+  --circle-scale: 1;
   width: min(28rem, calc(100vw - 2rem));
   max-height: calc(100dvh - 2rem);
   margin: auto; /* base.css resets margin to 0, which would undo the browser's centering */
@@ -205,8 +210,8 @@ h3 {
   z-index: -1;
   top: 50%;
   left: 50%;
-  width: calc(2rem * var(--icon-scale));
-  height: calc(2rem * var(--icon-scale));
+  width: calc(2rem * var(--icon-scale) * var(--circle-scale));
+  height: calc(2rem * var(--icon-scale) * var(--circle-scale));
   border-radius: 50%;
   background: color-mix(in srgb, var(--color-text) 18%, transparent);
   transform: translate(-50%, -50%);

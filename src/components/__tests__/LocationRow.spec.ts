@@ -4,9 +4,10 @@ import { createPinia, setActivePinia, type Pinia } from 'pinia'
 import LocationRow from '../LocationRow.vue'
 import EncounterDialog from '../EncounterDialog.vue'
 import PokemonDialog from '../PokemonDialog.vue'
+import FaintedByDialog from '../FaintedByDialog.vue'
 import { PARTY_LIMIT, useEncountersStore } from '@/stores/encounters'
 import { useSettingsStore } from '@/stores/settings'
-import { mdiPackageVariant } from '@mdi/js'
+import { mdiPackageVariant, mdiSkull } from '@mdi/js'
 
 const TYPES: Record<number, { name: string; id: number }[]> = {
   504: [{ name: 'normal', id: 1 }],
@@ -26,6 +27,13 @@ vi.mock('@/api/pokeapi', async (importOriginal) => {
 })
 
 let pinia: Pinia
+
+/** Clicks Kill and answers "Who fainted?" (soul link). */
+async function kill(w: ReturnType<typeof mount>, who: 0 | 1 | 'shared' = 'shared') {
+  await w.get('.qa.fainted').trigger('click')
+  w.getComponent(FaintedByDialog).vm.$emit('pick', who)
+  await w.vm.$nextTick()
+}
 
 beforeEach(() => {
   localStorage.clear()
@@ -155,7 +163,7 @@ describe('LocationRow quick actions', () => {
     // In the party: only "Add to box" is offered.
     expect(labels(wrapper)).toEqual(['Kill', 'Add to box', 'Clear encounter'])
 
-    await wrapper.get('.qa.fainted').trigger('click')
+    await kill(wrapper)
     expect(store.get('unova-route-19')?.status).toBe('fainted')
     expect(store.get('unova-route-19')?.placement).toBeUndefined()
     expect(store.partyCount).toBe(0)
@@ -178,13 +186,13 @@ describe('LocationRow quick actions', () => {
 
     expect(deadFlags()).toEqual([false, false, false, false]) // 2 header + 2 panel
 
-    await wrapper.get('.qa.fainted').trigger('click')
+    await kill(wrapper)
     expect(deadFlags()).toEqual([true, true, true, true])
 
     // Reviving restores the colour.
     await wrapper.get('.qa.box').trigger('click')
     expect(deadFlags()).toEqual([false, false, false, false])
-    await wrapper.get('.qa.fainted').trigger('click')
+    await kill(wrapper)
     await wrapper.get('.qa.party').trigger('click')
     expect(deadFlags()).toEqual([false, false, false, false])
   })
@@ -270,6 +278,148 @@ describe('LocationRow quick actions', () => {
     expect(store.get('unova-route-19')?.placement).toBe('party')
     // The clash is flagged in the party strips, not on the row.
     expect(wrapper.text()).not.toContain('Duplicate')
+  })
+})
+
+describe('LocationRow "Who fainted?"', () => {
+  const pair = {
+    nickname: 'Twin',
+    status: 'caught' as const,
+    placement: 'party' as const,
+    players: [
+      { species: 'patrat', speciesId: 504 },
+      { species: 'purrloin', speciesId: 509 },
+    ] as [{ species: string; speciesId: number }, { species: string; speciesId: number }],
+  }
+  const badges = (w: ReturnType<typeof mountRow>) =>
+    w.findAll('button.mon-sprite').map((b) => b.find('.culprit-overlay').exists())
+  const headerOverlays = (w: ReturnType<typeof mountRow>) =>
+    w.findAll('.header .mini-sprite').map((m) => m.find('.culprit-overlay').exists())
+
+  it('uses mdi-skull for the Kill button', () => {
+    const wrapper = mountRow()
+    expect(wrapper.get('.qa.fainted svg path').attributes('d')).toBe(mdiSkull)
+  })
+
+  beforeEach(() => {
+    useEncountersStore().save('unova-route-19', pair)
+  })
+
+  it('asks on Kill, and marks only the one that fainted', async () => {
+    const wrapper = mountRow()
+    const store = useEncountersStore()
+
+    await wrapper.get('.qa.fainted').trigger('click')
+    expect(wrapper.findComponent(FaintedByDialog).exists()).toBe(true)
+    expect(store.get('unova-route-19')?.status).toBe('caught') // not yet
+
+    wrapper.getComponent(FaintedByDialog).vm.$emit('pick', 1)
+    await wrapper.vm.$nextTick()
+
+    expect(store.get('unova-route-19')).toMatchObject({ status: 'fainted', faintedBy: 1 })
+    expect(wrapper.findComponent(FaintedByDialog).exists()).toBe(false)
+    expect(badges(wrapper)).toEqual([false, true])
+    expect(wrapper.get('.panel .culprit-overlay').attributes('title')).toBe('Fainted in battle')
+    // Only the panel sprite: the row header's small sprites stay unmarked.
+    expect(headerOverlays(wrapper)).toEqual([false, false])
+  })
+
+  it('puts the badge on neither for a shared responsibility', async () => {
+    const wrapper = mountRow()
+    await kill(wrapper, 'shared')
+
+    expect(useEncountersStore().get('unova-route-19')?.faintedBy).toBe('shared')
+    expect(badges(wrapper)).toEqual([false, false])
+    expect(headerOverlays(wrapper)).toEqual([false, false])
+  })
+
+  it('kills nothing if the prompt is cancelled', async () => {
+    const wrapper = mountRow()
+    await wrapper.get('.qa.fainted').trigger('click')
+    wrapper.getComponent(FaintedByDialog).vm.$emit('close')
+    await wrapper.vm.$nextTick()
+
+    expect(useEncountersStore().get('unova-route-19')?.status).toBe('caught')
+    expect(wrapper.findComponent(FaintedByDialog).exists()).toBe(false)
+  })
+
+  it('clears the culprit when the pair is revived', async () => {
+    const wrapper = mountRow()
+    await kill(wrapper, 0)
+    await wrapper.get('.qa.box').trigger('click')
+
+    expect(useEncountersStore().get('unova-route-19')?.faintedBy).toBeUndefined()
+    expect(badges(wrapper)).toEqual([false, false])
+  })
+
+  it('asks when the encounter dialog saves a new pair as Fainted', async () => {
+    const store = useEncountersStore()
+    store.remove('unova-route-19')
+    const wrapper = mountRow()
+    await wrapper.get('button.add').trigger('click')
+
+    const { placement: _p, ...rest } = pair
+    const fainted = { ...rest, status: 'fainted' as const }
+    wrapper.getComponent(EncounterDialog).vm.$emit('save', fainted)
+    await wrapper.vm.$nextTick()
+
+    // Not saved yet; the encounter dialog stays open under the prompt.
+    expect(store.get('unova-route-19')).toBeUndefined()
+    expect(wrapper.findComponent(EncounterDialog).exists()).toBe(true)
+    expect(wrapper.findComponent(FaintedByDialog).exists()).toBe(true)
+
+    // Cancel goes back to the encounter dialog without saving.
+    wrapper.getComponent(FaintedByDialog).vm.$emit('close')
+    await wrapper.vm.$nextTick()
+    expect(wrapper.findComponent(EncounterDialog).exists()).toBe(true)
+    expect(store.get('unova-route-19')).toBeUndefined()
+
+    // Save again and answer.
+    wrapper.getComponent(EncounterDialog).vm.$emit('save', fainted)
+    await wrapper.vm.$nextTick()
+    wrapper.getComponent(FaintedByDialog).vm.$emit('pick', 0)
+    await wrapper.vm.$nextTick()
+
+    expect(store.get('unova-route-19')).toMatchObject({ status: 'fainted', faintedBy: 0 })
+    expect(wrapper.findComponent(EncounterDialog).exists()).toBe(false)
+    expect(badges(wrapper)).toEqual([true, false])
+  })
+
+  it('does not ask without soul link', async () => {
+    useSettingsStore().soulLink = false
+    const wrapper = mountRow()
+    await wrapper.get('.qa.fainted').trigger('click')
+
+    expect(wrapper.findComponent(FaintedByDialog).exists()).toBe(false)
+    expect(useEncountersStore().get('unova-route-19')?.status).toBe('fainted')
+  })
+})
+
+describe('LocationRow without soul link', () => {
+  beforeEach(() => {
+    useSettingsStore().soulLink = false
+    useEncountersStore().save('unova-route-19', {
+      status: 'caught',
+      placement: 'box',
+      players: [{ species: 'patrat', speciesId: 504 }, null],
+    })
+  })
+
+  it("shows only player 1's Pokémon, with working quick actions", async () => {
+    const wrapper = mountRow()
+
+    expect(wrapper.get('.header').findAll('.sprites img')).toHaveLength(1)
+    expect(wrapper.find('.header .no-sprite').exists()).toBe(false)
+    expect(wrapper.get('.pair-layout').classes()).toContain('solo')
+    expect(wrapper.findAll('button.mon-sprite')).toHaveLength(1)
+    expect(wrapper.find('[data-player="1"]').exists()).toBe(false)
+    // Nickname falls back to just the one species.
+    expect(wrapper.get('button.nickname').text()).toBe('Patrat')
+
+    const party = wrapper.get('.qa.party')
+    expect(party.attributes('disabled')).toBeUndefined()
+    await party.trigger('click')
+    expect(useEncountersStore().get('unova-route-19')?.placement).toBe('party')
   })
 })
 

@@ -1,6 +1,7 @@
 import { computed, ref, watch } from 'vue'
 import { defineStore } from 'pinia'
 import { getPokemonTypes } from '@/api/pokeapi'
+import { useSettingsStore } from './settings'
 
 export type EncounterStatus = 'caught' | 'fainted' | 'missed'
 
@@ -35,6 +36,11 @@ export interface Encounter {
   placement?: Placement
   /** When the pair joined the party (ms timestamp); orders the party slots. Set by the store. */
   partySince?: number
+  /**
+   * Soul link: which player's Pokémon actually fainted (both die), or 'shared' responsibility.
+   * Only meaningful when status is `fainted`.
+   */
+  faintedBy?: 0 | 1 | 'shared'
 }
 
 /** Where a caught pair is, or `undefined` for fainted/missed pairs. */
@@ -102,6 +108,7 @@ export const useEncountersStore = defineStore('encounters', () => {
   function save(slug: string, encounter: Encounter) {
     const copy = { ...encounter }
     if (copy.status !== 'caught') delete copy.placement
+    if (copy.status !== 'fainted') delete copy.faintedBy
     encounters.value[slug] = withPartySince(encounters.value[slug], copy)
   }
 
@@ -142,11 +149,15 @@ export const useEncountersStore = defineStore('encounters', () => {
    * or party (which also revives a Fainted/Missed pair). Returns false if not allowed: no
    * encounter, a blank side, or a full party.
    */
-  function setOutcome(slug: string, outcome: Outcome): boolean {
+  function setOutcome(slug: string, outcome: Outcome, faintedBy?: Encounter['faintedBy']): boolean {
     const e = encounters.value[slug]
-    if (!e || e.players.some((p) => !p)) return false
+    // Every Pokémon in the run must be there (just player 1's when not a soul link).
+    const players = useSettingsStore().players
+    if (!e || players.some((i) => !e.players[i])) return false
     if (outcome === 'fainted') {
-      save(slug, { ...e, status: 'fainted' })
+      const killed: Encounter = { ...e, status: 'fainted' }
+      if (faintedBy !== undefined) killed.faintedBy = faintedBy
+      save(slug, killed)
       return true
     }
     if (outcome === 'party' && partyBlockReason(slug)) return false
@@ -218,6 +229,18 @@ export const useEncountersStore = defineStore('encounters', () => {
   }
 
   /** Caught pairs in the box, in the order they were logged. */
+  /** How many encounters have a Pokémon for player 2 (wiped when soul link is turned off). */
+  const playerTwoCount = computed(
+    () => Object.values(encounters.value).filter((e) => !!e.players[1]).length,
+  )
+
+  /** Removes player 2's Pokémon from every encounter (soul link turned off). */
+  function clearPlayerTwo() {
+    for (const [slug, e] of Object.entries(encounters.value)) {
+      if (e.players[1]) encounters.value[slug] = { ...e, players: [e.players[0], null] }
+    }
+  }
+
   const boxMembers = computed(() =>
     Object.entries(encounters.value)
       .filter(([, e]) => placementOf(e) === 'box')
@@ -236,6 +259,8 @@ export const useEncountersStore = defineStore('encounters', () => {
     partyMembers,
     boxMembers,
     addToParty,
+    playerTwoCount,
+    clearPlayerTwo,
     partyBlockReason,
     partyTypeDuplicates,
     fillMissingTypes,

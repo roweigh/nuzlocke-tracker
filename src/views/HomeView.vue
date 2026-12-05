@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watchEffect } from 'vue'
+import { mdiCog } from '@mdi/js'
 import {
-  englishName,
   formatSlug,
   getRegion,
   idFromUrl,
@@ -15,15 +15,23 @@ import { B2W2_LEVEL_CAPS, type LevelCap } from '@/data/progression/b2w2LevelCaps
 import { TYPE_COLORS } from '@/data/typeColors'
 import LevelCapRow from '@/components/LevelCapRow.vue'
 import LocationRow from '@/components/LocationRow.vue'
-import PlayerNames from '@/components/PlayerNames.vue'
 import PartyStrip from '@/components/PartyStrip.vue'
+import RunSettingsDialog from '@/components/RunSettingsDialog.vue'
 import { PARTY_LIMIT, useEncountersStore } from '@/stores/encounters'
 import { useProgressStore } from '@/stores/progress'
+import { useSettingsStore } from '@/stores/settings'
 
 const REGION_ID = 5
 
 const encounters = useEncountersStore()
 const progress = useProgressStore()
+const settings = useSettingsStore()
+
+const settingsOpen = ref(false)
+
+// Single-player runs have only the left party strip; the page reserves space for one side.
+watchEffect(() => document.body.classList.toggle('solo', !settings.soulLink))
+onUnmounted(() => document.body.classList.remove('solo'))
 
 /** Level-cap milestones, keyed by the story location they follow. */
 const capsAfter = new Map<string, LevelCap[]>()
@@ -34,10 +42,6 @@ for (const cap of B2W2_LEVEL_CAPS) {
 const region = ref<Region | null>(null)
 const loading = ref(false)
 const error = ref<string | null>(null)
-
-const regionName = computed(() =>
-  region.value ? englishName(region.value.names, formatSlug(region.value.name)) : '',
-)
 
 function toItems(order: string[]) {
   const locations: NamedResource[] = region.value?.locations ?? []
@@ -79,7 +83,7 @@ onMounted(() => {
   <section>
     <div class="party-strips">
       <PartyStrip :player="0" />
-      <PartyStrip :player="1" />
+      <PartyStrip v-if="settings.soulLink" :player="1" />
     </div>
 
     <p v-if="error" class="error">
@@ -90,7 +94,7 @@ onMounted(() => {
 
     <template v-if="region">
       <div class="title-row">
-        <h2>{{ regionName }} — Black 2 / White 2</h2>
+        <h2 class="run-name">{{ settings.runName }}</h2>
         <span
           class="party-count"
           :class="{ full: encounters.partyCount >= PARTY_LIMIT }"
@@ -108,8 +112,19 @@ onMounted(() => {
           Next cap · Lv {{ progress.nextCap.level }} · {{ progress.nextCap.name }}
         </span>
         <span v-else class="next-cap done" aria-live="polite">All caps cleared</span>
+        <button
+          type="button"
+          class="run-settings"
+          aria-label="Run settings"
+          title="Run settings"
+          @click="settingsOpen = true"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path :d="mdiCog" fill="currentColor" />
+          </svg>
+        </button>
       </div>
-      <PlayerNames />
+      <RunSettingsDialog v-if="settingsOpen" @close="settingsOpen = false" />
       <section v-for="s in sections" :key="s.title" class="group" :data-section="s.title">
         <h3>{{ s.title }} ({{ s.items.length }})</h3>
         <div class="rows">
@@ -147,6 +162,34 @@ onMounted(() => {
 h2 {
   font-size: 1.2rem;
   font-weight: 600;
+}
+
+/* Gear at the end of the title row. */
+.run-settings {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  margin-left: auto;
+  padding: 0.3rem;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--color-text);
+  opacity: 0.75;
+  cursor: pointer;
+}
+
+.run-settings:hover,
+.run-settings:focus-visible {
+  background: var(--color-background-mute);
+  opacity: 1;
+}
+
+.run-settings svg {
+  width: 100%;
+  height: 100%;
 }
 
 .party-count {

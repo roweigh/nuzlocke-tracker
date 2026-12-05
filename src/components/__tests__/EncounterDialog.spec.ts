@@ -350,6 +350,32 @@ describe('EncounterDialog', () => {
     })
   })
 
+  describe('without soul link', () => {
+    beforeEach(() => {
+      useSettingsStore().soulLink = false
+    })
+
+    it('has a single player column and no "shared" nickname', async () => {
+      const wrapper = await mountDialog()
+      expect(wrapper.findAll('fieldset.side').map((f) => f.attributes('data-player'))).toEqual([
+        '0',
+      ])
+      expect(wrapper.find('input[name="species-1"]').exists()).toBe(false)
+      expect(wrapper.text()).not.toContain('(shared)')
+    })
+
+    it("saves player 1's Pokémon alone", async () => {
+      const wrapper = await mountDialog()
+      await pickSpecies(wrapper, 0, 'Patrat')
+      await submit(wrapper)
+
+      expect(wrapper.text()).not.toContain('Pick a Pokémon for')
+      const saved = wrapper.emitted('save')![0]![0] as Encounter
+      expect(saved.players[0]).toMatchObject({ species: 'patrat' })
+      expect(saved.players[1]).toBeNull()
+    })
+  })
+
   it('emits close on cancel', async () => {
     const wrapper = await mountDialog()
     await wrapper

@@ -28,7 +28,8 @@ function clashFor(primaryType: string | undefined, ownSlug: string | undefined):
     .map(({ slug, player }) => {
       const e = store.get(slug)
       return {
-        player: settings.displayName(player),
+        // Only one player when not a soul link, so no "who" needed.
+        player: settings.soulLink ? settings.displayName(player) : '',
         nickname: e?.nickname,
         species: formatSlug(e?.players[player]?.species ?? ''),
       }

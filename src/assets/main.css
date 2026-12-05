@@ -3,6 +3,8 @@
 :root {
   /* Width of the pinned party strips on wide screens (see PartyStrip.vue). */
   --party-strip-width: 13rem;
+  /* Opacity of the red skull over the Pokémon that actually fainted (expanded panel sprite). */
+  --culprit-opacity: 0.4;
 }
 
 #app {
@@ -16,6 +18,12 @@
   #app {
     max-width: calc(1280px + 2 * (var(--party-strip-width) + 1.5rem));
     padding-inline: calc(var(--party-strip-width) + 1.5rem);
+  }
+
+  /* Single-player run: only the left strip. */
+  body.solo #app {
+    max-width: calc(1280px + var(--party-strip-width) + 1.5rem);
+    padding-inline: calc(var(--party-strip-width) + 1.5rem) 1rem;
   }
 }
 

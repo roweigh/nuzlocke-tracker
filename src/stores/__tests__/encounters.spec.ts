@@ -10,6 +10,7 @@ import {
   type Encounter,
 } from '../encounters'
 import { getPokemonTypes } from '@/api/pokeapi'
+import { useSettingsStore } from '../settings'
 
 vi.mock('@/api/pokeapi', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/api/pokeapi')>()
@@ -239,6 +240,52 @@ describe('party / box', () => {
       expect(store.setOutcome('a', 'box')).toBe(false)
       expect(store.get('a')?.status).toBe('missed')
       expect(store.setOutcome('missing', 'box')).toBe(false)
+    })
+
+    it('only needs player 1 when not a soul link', () => {
+      useSettingsStore().soulLink = false
+      const store = useEncountersStore()
+      store.save('a', { status: 'missed', players: [{ species: 'patrat', speciesId: 504 }, null] })
+
+      expect(store.setOutcome('a', 'box')).toBe(true)
+      expect(store.get('a')).toMatchObject({ status: 'caught', placement: 'box' })
+    })
+  })
+
+  describe('who fainted', () => {
+    it('records who fainted on a kill, and forgets it on revival', () => {
+      const store = useEncountersStore()
+      store.save('a', caught('party'))
+
+      expect(store.setOutcome('a', 'fainted', 1)).toBe(true)
+      expect(store.get('a')).toMatchObject({ status: 'fainted', faintedBy: 1 })
+
+      store.setOutcome('a', 'box')
+      expect(store.get('a')).not.toHaveProperty('faintedBy')
+    })
+
+    it('drops it from pairs that are not fainted', () => {
+      const store = useEncountersStore()
+      store.save('a', { ...caught('box'), faintedBy: 'shared' })
+      expect(store.get('a')).not.toHaveProperty('faintedBy')
+    })
+  })
+
+  describe('player 2 data', () => {
+    it("counts and clears player 2's Pokémon", () => {
+      const store = useEncountersStore()
+      store.save('a', caught('party'))
+      store.save('b', { status: 'missed', players: [{ species: 'patrat', speciesId: 504 }, null] })
+      const since = store.get('a')?.partySince
+      expect(store.playerTwoCount).toBe(1)
+
+      store.clearPlayerTwo()
+      expect(store.playerTwoCount).toBe(0)
+      expect(store.get('a')?.players[1]).toBeNull()
+      expect(store.get('a')?.players[0]?.species).toBe('patrat')
+      // Placement and party slot are untouched.
+      expect(store.get('a')?.placement).toBe('party')
+      expect(store.get('a')?.partySince).toBe(since)
     })
   })
 })

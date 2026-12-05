@@ -378,6 +378,32 @@ describe('PartyStrip', () => {
       })
     })
 
+    it('leaves out the player column when not a soul link', async () => {
+      useSettingsStore().soulLink = false
+      const store = useEncountersStore()
+      vi.setSystemTime(1000)
+      store.save('a', {
+        nickname: 'Fishy',
+        status: 'caught',
+        placement: 'party',
+        players: [{ species: 'frillish', speciesId: 592, primaryType: 'water' }, null],
+      })
+      vi.setSystemTime(2000)
+      store.save('b', {
+        status: 'caught',
+        placement: 'party',
+        players: [{ species: 'basculin', speciesId: 550, primaryType: 'water' }, null],
+      })
+      const wrapper = mountStrip(0)
+      await flushPromises()
+
+      await slot(wrapper, 0).get('.dupe-badge').trigger('mouseenter')
+      const list = wrapper.get('.clash-tip .tip-list')
+      expect(list.classes()).toContain('no-player')
+      expect(list.find('.tip-player').exists()).toBe(false)
+      expect(list.text()).toBe('Basculin')
+    })
+
     it('shows no warning when all primary types differ', async () => {
       typed('a', 1000, ['basculin', 550, 'water'], ['patrat', 504, 'normal'])
       const wrapper = mountStrip(0)

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import HomeView from '../HomeView.vue'
+import RunSettingsDialog from '@/components/RunSettingsDialog.vue'
 import { BASE_URL, clearCache } from '@/api/pokeapi'
 import { useSettingsStore } from '@/stores/settings'
 import { useEncountersStore } from '@/stores/encounters'
@@ -113,37 +114,72 @@ describe('HomeView', () => {
     expect(wrapper.get('.party-count').text()).toBe('Party 1/6')
   })
 
-  it('shows a party strip for each player', async () => {
+  const mountHome = async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn<FetchStub>().mockResolvedValue({ ok: true, json: () => Promise.resolve(fakeRegion) }),
     )
     const pinia = createPinia()
-    const wrapper = mount(HomeView, { global: { plugins: [pinia] } })
+    const wrapper = mount(HomeView, { global: { plugins: [pinia] }, attachTo: document.body })
     await flushPromises()
+    return { wrapper, pinia }
+  }
+
+  it('shows a party strip for each soul-link player', async () => {
+    const { wrapper } = await mountHome()
 
     const strips = wrapper.findAll('aside.party-strip')
     expect(strips.map((s) => s.attributes('aria-label'))).toEqual([
       "Player 1's party",
       "Player 2's party",
     ])
-
-    await wrapper.get('input[name="player-0"]').setValue('Roy')
-    expect(strips[0]!.attributes('aria-label')).toBe("Roy's party")
+    expect(document.body.classList.contains('solo')).toBe(false)
+    wrapper.unmount()
   })
 
-  it('lets you rename the soul-link players', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn<FetchStub>().mockResolvedValue({ ok: true, json: () => Promise.resolve(fakeRegion) }),
-    )
-    const pinia = createPinia()
-    const wrapper = mount(HomeView, { global: { plugins: [pinia] } })
-    await flushPromises()
+  it('titles the page with the run name, with a settings gear at the end of the row', async () => {
+    const { wrapper } = await mountHome()
 
-    await wrapper.get('input[name="player-1"]').setValue('Sam')
+    expect(wrapper.get('.title-row h2').text()).toBe('Unova — Black 2 / White 2')
+    const row = wrapper.get('.title-row').element
+    expect(row.lastElementChild?.classList.contains('run-settings')).toBe(true)
+    expect(wrapper.findComponent(RunSettingsDialog).exists()).toBe(false)
 
-    expect(useSettingsStore(pinia).playerNames).toEqual(['Player 1', 'Sam'])
+    await wrapper.get('button.run-settings').trigger('click')
+    expect(wrapper.findComponent(RunSettingsDialog).exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('renames the run and players through the settings dialog', async () => {
+    const { wrapper, pinia } = await mountHome()
+    await wrapper.get('button.run-settings').trigger('click')
+    const dialog = wrapper.getComponent(RunSettingsDialog)
+
+    await dialog.get('input[name="run-name"]').setValue('Roy & Sam')
+    await dialog.get('input[name="player-0"]').setValue('Roy')
+    await dialog.get('input[name="player-1"]').setValue('Sam')
+    await dialog.get('form').trigger('submit')
+
+    expect(useSettingsStore(pinia).playerNames).toEqual(['Roy', 'Sam'])
+    expect(wrapper.get('.title-row h2').text()).toBe('Roy & Sam')
+    expect(wrapper.findAll('aside.party-strip').map((s) => s.attributes('aria-label'))).toEqual([
+      "Roy's party",
+      "Sam's party",
+    ])
+    expect(wrapper.findComponent(RunSettingsDialog).exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('shows only player 1 when soul link is off', async () => {
+    const { wrapper, pinia } = await mountHome()
+    useSettingsStore(pinia).soulLink = false
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.findAll('aside.party-strip')).toHaveLength(1)
+    expect(document.body.classList.contains('solo')).toBe(true)
+
+    wrapper.unmount()
+    expect(document.body.classList.contains('solo')).toBe(false)
   })
 
   it('shows an error when the request fails', async () => {

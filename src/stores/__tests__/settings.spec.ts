@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { nextTick } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
-import { SETTINGS_KEY, useSettingsStore } from '../settings'
+import { DEFAULT_RUN_NAME, SETTINGS_KEY, useSettingsStore } from '../settings'
 
 beforeEach(() => {
   localStorage.clear()
@@ -9,22 +9,47 @@ beforeEach(() => {
 })
 
 describe('settings store', () => {
-  it('defaults to Player 1 / Player 2', () => {
+  it('defaults to a soul link with Player 1 / Player 2 and the current run name', () => {
     const settings = useSettingsStore()
     expect(settings.playerNames).toEqual(['Player 1', 'Player 2'])
     expect(settings.displayName(1)).toBe('Player 2')
+    expect(settings.soulLink).toBe(true)
+    expect(settings.players).toEqual([0, 1])
+    expect(settings.runName).toBe(DEFAULT_RUN_NAME)
   })
 
-  it('persists player names', async () => {
-    useSettingsStore().playerNames[0] = 'Roy'
+  it('persists names, soul link and run name', async () => {
+    const settings = useSettingsStore()
+    settings.playerNames[0] = 'Roy'
+    settings.soulLink = false
+    settings.runName = 'Roy solo'
     await nextTick()
 
     expect(JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}')).toEqual({
       playerNames: ['Roy', 'Player 2'],
+      soulLink: false,
+      runName: 'Roy solo',
     })
 
     setActivePinia(createPinia())
-    expect(useSettingsStore().displayName(0)).toBe('Roy')
+    const reloaded = useSettingsStore()
+    expect(reloaded.displayName(0)).toBe('Roy')
+    expect(reloaded.soulLink).toBe(false)
+    expect(reloaded.runName).toBe('Roy solo')
+  })
+
+  it('has only player 1 when not a soul link', () => {
+    const settings = useSettingsStore()
+    settings.soulLink = false
+    expect(settings.players).toEqual([0])
+  })
+
+  it('loads older saves (names only) with the new defaults', () => {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ playerNames: ['Roy', 'Sam'] }))
+    const settings = useSettingsStore()
+    expect(settings.playerNames).toEqual(['Roy', 'Sam'])
+    expect(settings.soulLink).toBe(true)
+    expect(settings.runName).toBe(DEFAULT_RUN_NAME)
   })
 
   it('falls back to a default name when blank', () => {
@@ -34,7 +59,13 @@ describe('settings store', () => {
   })
 
   it('ignores invalid saved data', () => {
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ playerNames: ['only one'] }))
-    expect(useSettingsStore().playerNames).toEqual(['Player 1', 'Player 2'])
+    localStorage.setItem(
+      SETTINGS_KEY,
+      JSON.stringify({ playerNames: ['only one'], soulLink: 'yes', runName: '  ' }),
+    )
+    const settings = useSettingsStore()
+    expect(settings.playerNames).toEqual(['Player 1', 'Player 2'])
+    expect(settings.soulLink).toBe(true)
+    expect(settings.runName).toBe(DEFAULT_RUN_NAME)
   })
 })

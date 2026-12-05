@@ -9,11 +9,12 @@ import {
   type PlayerPokemon,
 } from '@/stores/encounters'
 import { useSettingsStore } from '@/stores/settings'
-import { mdiDelete, mdiPackageVariant, mdiPokeball, mdiSkullCrossbones } from '@mdi/js'
+import { mdiDelete, mdiPackageVariant, mdiPokeball, mdiSkull } from '@mdi/js'
 import EncounterDialog from './EncounterDialog.vue'
 import PanelMon from './PanelMon.vue'
 import PokemonDialog from './PokemonDialog.vue'
 import PokemonSprite from './PokemonSprite.vue'
+import FaintedByDialog from './FaintedByDialog.vue'
 
 const props = defineProps<{
   index: number
@@ -30,8 +31,12 @@ const placement = computed(() => placementOf(encounter.value))
 const dead = computed(() => encounter.value?.status === 'fainted')
 /** Why this pair can't move to the party (full), or null. */
 const partyBlock = computed(() => store.partyBlockReason(props.slug))
+/** This run's Pokémon in the pair (just player 1's when not a soul link). */
+const activePlayers = computed(() =>
+  settings.players.map((i) => encounter.value?.players[i] ?? null),
+)
 /** A pair with a blank side (only possible when Missed) can't be killed or caught. */
-const incomplete = computed(() => !!encounter.value?.players.some((p) => !p))
+const incomplete = computed(() => activePlayers.value.some((p) => !p))
 
 /** Which outcome the pair is currently in (none for a Missed pair). */
 const currentOutcome = computed<Outcome | undefined>(() =>
@@ -39,7 +44,7 @@ const currentOutcome = computed<Outcome | undefined>(() =>
 )
 
 const OUTCOMES: { outcome: Outcome; label: string; icon: string }[] = [
-  { outcome: 'fainted', label: 'Kill', icon: mdiSkullCrossbones },
+  { outcome: 'fainted', label: 'Kill', icon: mdiSkull },
   { outcome: 'box', label: 'Add to box', icon: mdiPackageVariant },
   { outcome: 'party', label: 'Add to party', icon: mdiPokeball },
 ]
@@ -61,9 +66,11 @@ function outcomeTitle(outcome: Outcome, label: string) {
     : label
 }
 
-/** Both species, e.g. "Patrat / Purrloin" ("—" for a blank side). */
-const speciesText = computed(
-  () => encounter.value?.players.map((p) => (p ? formatSlug(p.species) : '—')).join(' / ') ?? '',
+/** The species, e.g. "Patrat / Purrloin" ("—" for a blank side; just "Patrat" when solo). */
+const speciesText = computed(() =>
+  encounter.value
+    ? activePlayers.value.map((p) => (p ? formatSlug(p.species) : '—')).join(' / ')
+    : '',
 )
 
 // --- Inline nickname editing (shared, middle column) ----------------------------------------
@@ -103,10 +110,43 @@ function onHeaderClick(event: MouseEvent) {
   expanded.value = !expanded.value
 }
 
+/** Soul link with both Pokémon: a death needs to know who actually fainted. */
+const needsCulprit = (e: Encounter) => settings.soulLink && !!e.players[0] && !!e.players[1]
+
 function onSave(e: Encounter) {
+  const prev = encounter.value
+  if (e.status === 'fainted' && prev?.status === 'fainted' && prev.faintedBy !== undefined) {
+    // Still fainted: keep who did it.
+    e = { ...e, faintedBy: prev.faintedBy }
+  } else if (e.status === 'fainted' && prev?.status !== 'fainted' && needsCulprit(e)) {
+    // Newly fainted: ask first (the edit dialog stays open underneath).
+    askFainted.value = { kind: 'edit', encounter: e }
+    return
+  }
+  finishSave(e)
+}
+
+function finishSave(e: Encounter) {
   store.save(props.slug, e)
   dialogOpen.value = false
   expanded.value = true
+}
+
+// --- "Who fainted?" (Kill button, or saving as Fainted) -------------------------------------
+const askFainted = ref<{ kind: 'kill' } | { kind: 'edit'; encounter: Encounter } | null>(null)
+
+function onOutcome(outcome: Outcome) {
+  const e = encounter.value
+  if (outcome === 'fainted' && e && needsCulprit(e)) askFainted.value = { kind: 'kill' }
+  else store.setOutcome(props.slug, outcome)
+}
+
+function onFaintedBy(faintedBy: 0 | 1 | 'shared') {
+  const ask = askFainted.value
+  askFainted.value = null
+  if (!ask) return
+  if (ask.kind === 'kill') store.setOutcome(props.slug, 'fainted', faintedBy)
+  else finishSave({ ...ask.encounter, faintedBy })
 }
 
 // --- Per-Pokémon editor (opened by clicking a panel sprite) ----------------------------------
@@ -131,7 +171,7 @@ function onSavePokemon(pokemon: PlayerPokemon) {
       <span class="name">{{ name }}</span>
       <span class="side-right">
         <span v-if="encounter" class="sprites">
-          <template v-for="(p, i) in encounter.players" :key="i">
+          <template v-for="(p, i) in activePlayers" :key="i">
             <span v-if="p" class="mini-sprite"
               ><PokemonSprite :id="p.speciesId" :shiny="p.shiny" :dead="dead" :size="32"
             /></span>
@@ -167,10 +207,11 @@ function onSavePokemon(pokemon: PlayerPokemon) {
 
     <div v-if="encounter && expanded" :id="panelId" class="panel">
       <!-- [P1 sprite] [P1 info] · [shared: nickname] · [P2 info] [P2 sprite] -->
-      <div class="pair-layout">
+      <div class="pair-layout" :class="{ solo: !settings.soulLink }">
         <PanelMon
           :dead="dead"
           :pokemon="encounter.players[0]"
+          :culprit="encounter.faintedBy === 0"
           :player="settings.displayName(0)"
           :side="0"
           @edit="editingSide = 0"
@@ -215,7 +256,7 @@ function onSavePokemon(pokemon: PlayerPokemon) {
               :title="outcomeTitle(o.outcome, o.label)"
               :aria-pressed="currentOutcome === o.outcome"
               :disabled="outcomeDisabled(o.outcome)"
-              @click="store.setOutcome(slug, o.outcome)"
+              @click="onOutcome(o.outcome)"
             >
               <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                 <path :d="o.icon" fill="currentColor" />
@@ -236,8 +277,10 @@ function onSavePokemon(pokemon: PlayerPokemon) {
         </div>
 
         <PanelMon
+          v-if="settings.soulLink"
           :dead="dead"
           :pokemon="encounter.players[1]"
+          :culprit="encounter.faintedBy === 1"
           :player="settings.displayName(1)"
           :side="1"
           @edit="editingSide = 1"
@@ -252,6 +295,13 @@ function onSavePokemon(pokemon: PlayerPokemon) {
       :initial="encounter"
       @save="onSave"
       @close="dialogOpen = false"
+    />
+
+    <FaintedByDialog
+      v-if="askFainted"
+      :encounter="askFainted.kind === 'edit' ? askFainted.encounter : encounter!"
+      @pick="onFaintedBy"
+      @close="askFainted = null"
     />
 
     <PokemonDialog
@@ -455,6 +505,12 @@ button:focus-visible {
   gap: 0.75rem;
 }
 
+/* Single player: [sprite][info] · [nickname]. */
+.pair-layout.solo {
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-areas: 's0 i0 shared';
+}
+
 /* The two PanelMons (sprite + info) place themselves in s0/i0 and i1/s1. */
 .shared {
   grid-area: shared;
@@ -518,6 +574,13 @@ button:focus-visible {
     grid-template-areas:
       'shared shared shared shared'
       's0 i0 i1 s1';
+  }
+
+  .pair-layout.solo {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      'shared shared'
+      's0 i0';
   }
 }
 </style>

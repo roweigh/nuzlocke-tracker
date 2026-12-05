@@ -1,40 +1,63 @@
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { defineStore } from 'pinia'
 
 export const SETTINGS_KEY = 'nuzlocke-tracker:settings'
 
+/** Name of the (current) run until it's renamed. */
+export const DEFAULT_RUN_NAME = 'Unova — Black 2 / White 2'
+
 interface Settings {
   playerNames: [string, string]
+  /** Soul link (two players, linked encounters) or a regular single-player nuzlocke. */
+  soulLink: boolean
+  runName: string
 }
 
-const defaults = (): Settings => ({ playerNames: ['Player 1', 'Player 2'] })
+const defaults = (): Settings => ({
+  playerNames: ['Player 1', 'Player 2'],
+  soulLink: true,
+  runName: DEFAULT_RUN_NAME,
+})
 
 function load(): Settings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY)
     const parsed = raw ? (JSON.parse(raw) as Partial<Settings>) : {}
+    const d = defaults()
     const names = parsed.playerNames
     return {
       playerNames:
         Array.isArray(names) && names.length === 2
           ? [String(names[0]), String(names[1])]
-          : defaults().playerNames,
+          : d.playerNames,
+      soulLink: typeof parsed.soulLink === 'boolean' ? parsed.soulLink : d.soulLink,
+      runName:
+        typeof parsed.runName === 'string' && parsed.runName.trim() ? parsed.runName : d.runName,
     }
   } catch {
     return defaults()
   }
 }
 
-/** App settings (soul-link player names), saved to localStorage. */
+/** Run settings (name, soul link, player names), saved to localStorage. */
 export const useSettingsStore = defineStore('settings', () => {
   const initial = load()
   const playerNames = ref<[string, string]>(initial.playerNames)
+  const soulLink = ref(initial.soulLink)
+  const runName = ref(initial.runName)
 
   watch(
-    playerNames,
-    (value) => {
+    [playerNames, soulLink, runName],
+    () => {
       try {
-        localStorage.setItem(SETTINGS_KEY, JSON.stringify({ playerNames: value }))
+        localStorage.setItem(
+          SETTINGS_KEY,
+          JSON.stringify({
+            playerNames: playerNames.value,
+            soulLink: soulLink.value,
+            runName: runName.value,
+          }),
+        )
       } catch {
         // Storage blocked — keep working in memory.
       }
@@ -42,10 +65,13 @@ export const useSettingsStore = defineStore('settings', () => {
     { deep: true },
   )
 
+  /** The players in this run: both for a soul link, just player 1 otherwise. */
+  const players = computed<(0 | 1)[]>(() => (soulLink.value ? [0, 1] : [0]))
+
   /** Player name for display, falling back to "Player N" when left blank. */
   function displayName(i: 0 | 1): string {
     return playerNames.value[i].trim() || `Player ${i + 1}`
   }
 
-  return { playerNames, displayName }
+  return { playerNames, soulLink, runName, players, displayName }
 })

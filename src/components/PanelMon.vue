@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { mdiStarFourPoints } from '@mdi/js'
+import { mdiSkull, mdiStarFourPoints } from '@mdi/js'
 import { formatSlug } from '@/api/pokeapi'
 import { usePokemonTypes } from '@/composables/usePokemonTypes'
 import type { PlayerPokemon } from '@/stores/encounters'
@@ -14,6 +14,8 @@ const props = defineProps<{
   side: 0 | 1
   /** Fainted: grayscale sprite. */
   dead?: boolean
+  /** Soul link: this is the one that actually fainted (skull badge). */
+  culprit?: boolean
 }>()
 
 defineEmits<{ edit: [] }>()
@@ -38,6 +40,17 @@ const { types, loading } = usePokemonTypes(() => props.pokemon?.speciesId)
       hide-mark
     />
     <span v-else class="no-mon" aria-hidden="true">—</span>
+    <span
+      v-if="pokemon && culprit"
+      class="culprit-overlay"
+      title="Fainted in battle"
+      role="img"
+      aria-label="Fainted in battle"
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <path :d="mdiSkull" fill="currentColor" />
+      </svg>
+    </span>
     <span v-if="pokemon?.shiny" class="shiny-star" title="Shiny" role="img" aria-label="Shiny">
       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
         <path :d="mdiStarFourPoints" fill="currentColor" />
@@ -108,6 +121,18 @@ const { types, loading } = usePokemonTypes(() => props.pokemon?.speciesId)
   filter: drop-shadow(0 0 1px rgb(0 0 0 / 0.8));
 }
 
+/* The Pokémon that actually fainted: a translucent red skull laid over its sprite (clicks pass
+   through to the sprite button). */
+.culprit-overlay {
+  position: absolute;
+  inset: 22%;
+  color: hsl(0, 65%, 48%);
+  opacity: var(--culprit-opacity);
+  filter: drop-shadow(0 0 2px rgb(0 0 0 / 0.35));
+  pointer-events: none;
+}
+
+.culprit-overlay svg,
 .shiny-star svg {
   display: block;
   width: 100%;

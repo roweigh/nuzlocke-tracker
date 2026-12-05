@@ -1,10 +1,13 @@
 import { computed, ref, watch } from 'vue'
 import { defineStore } from 'pinia'
+import { getPokemonTypes } from '@/api/pokeapi'
 
 export type EncounterStatus = 'caught' | 'fainted' | 'missed'
 
 /** Where a caught pair is kept. */
 export type Placement = 'party' | 'box'
+/** A row quick action: kill the pair, or catch it into the box or party. */
+export type Outcome = 'fainted' | Placement
 
 /** Max pairs in the party (each player's party holds 6). */
 export const PARTY_LIMIT = 6
@@ -16,6 +19,10 @@ export interface PlayerPokemon {
   speciesId: number
   level?: number
   nature?: string
+  /** Gen V primary (slot 1) type, e.g. `water`. Used for the dupe-type clause. */
+  primaryType?: string
+  /** Set (true) only for shiny Pokémon. */
+  shiny?: boolean
 }
 
 /** A soul-link encounter: one Pokémon per player, sharing a nickname and status. */
@@ -26,11 +33,28 @@ export interface Encounter {
   players: [PlayerPokemon | null, PlayerPokemon | null]
   /** Only meaningful when status is `caught`. Missing on a caught pair means boxed. */
   placement?: Placement
+  /** When the pair joined the party (ms timestamp); orders the party slots. Set by the store. */
+  partySince?: number
 }
 
 /** Where a caught pair is, or `undefined` for fainted/missed pairs. */
 export function placementOf(e: Encounter | undefined): Placement | undefined {
   return e?.status === 'caught' ? (e.placement ?? 'box') : undefined
+}
+
+/**
+ * Returns `next` with `partySince` set correctly: kept from `prev` if the pair was already in the
+ * party, stamped now if it just joined, removed if it isn't in the party.
+ */
+function withPartySince(prev: Encounter | undefined, next: Encounter): Encounter {
+  const copy = { ...next }
+  if (placementOf(copy) === 'party') {
+    copy.partySince =
+      placementOf(prev) === 'party' && prev?.partySince !== undefined ? prev.partySince : Date.now()
+  } else {
+    delete copy.partySince
+  }
+  return copy
 }
 
 export const STORAGE_KEY = 'nuzlocke-tracker:b2w2:soul-link:encounters'
@@ -78,7 +102,7 @@ export const useEncountersStore = defineStore('encounters', () => {
   function save(slug: string, encounter: Encounter) {
     const copy = { ...encounter }
     if (copy.status !== 'caught') delete copy.placement
-    encounters.value[slug] = copy
+    encounters.value[slug] = withPartySince(encounters.value[slug], copy)
   }
 
   function remove(slug: string) {
@@ -96,14 +120,99 @@ export const useEncountersStore = defineStore('encounters', () => {
     return partyCount.value - own < PARTY_LIMIT
   }
 
+  /**
+   * Why the pair at `slug` can't join the party, or null if it can. Only a full party blocks;
+   * dupe-type clashes are allowed and flagged in the party strips (see `partyTypeDuplicates`).
+   */
+  function partyBlockReason(slug: string): string | null {
+    return partyHasRoom(slug) ? null : `Party is full (${PARTY_LIMIT}/${PARTY_LIMIT})`
+  }
+
   /** Moves a caught pair between party and box. Returns false if not allowed. */
   function setPlacement(slug: string, placement: Placement): boolean {
     const e = encounters.value[slug]
     if (!e || e.status !== 'caught') return false
-    if (placement === 'party' && !partyHasRoom(slug)) return false
-    e.placement = placement
+    if (placement === 'party' && partyBlockReason(slug)) return false
+    encounters.value[slug] = withPartySince(e, { ...e, placement })
     return true
   }
 
-  return { encounters, get, save, remove, partyCount, partyHasRoom, setPlacement }
+  /**
+   * Sets a pair's outcome from the row's quick actions: killed (Fainted), or Caught into the box
+   * or party (which also revives a Fainted/Missed pair). Returns false if not allowed: no
+   * encounter, a blank side, or a full party.
+   */
+  function setOutcome(slug: string, outcome: Outcome): boolean {
+    const e = encounters.value[slug]
+    if (!e || e.players.some((p) => !p)) return false
+    if (outcome === 'fainted') {
+      save(slug, { ...e, status: 'fainted' })
+      return true
+    }
+    if (outcome === 'party' && partyBlockReason(slug)) return false
+    save(slug, { ...e, status: 'caught', placement: outcome })
+    return true
+  }
+
+  /**
+   * Primary types that appear more than once among the current party (both players), with where
+   * they appear. Normally empty; non-empty only for data saved before the clause existed.
+   */
+  const partyTypeDuplicates = computed(() => {
+    const seen = new Map<string, { slug: string; player: 0 | 1 }[]>()
+    for (const [slug, e] of Object.entries(encounters.value)) {
+      if (placementOf(e) !== 'party') continue
+      e.players.forEach((p, i) => {
+        if (!p?.primaryType) return
+        const list = seen.get(p.primaryType) ?? []
+        list.push({ slug, player: i as 0 | 1 })
+        seen.set(p.primaryType, list)
+      })
+    }
+    return new Map([...seen].filter(([, list]) => list.length > 1))
+  })
+
+  /** Fills in `primaryType` for saved Pokémon that don't have it yet (older data). */
+  async function fillMissingTypes(): Promise<void> {
+    const missing = Object.values(encounters.value).flatMap((e) =>
+      e.players.filter((p): p is PlayerPokemon => !!p && !p.primaryType),
+    )
+    await Promise.all(
+      missing.map(async (p) => {
+        try {
+          const [primary] = await getPokemonTypes(p.speciesId)
+          if (primary) p.primaryType = primary.name
+        } catch {
+          // Leave it unknown; it's retried on the next load.
+        }
+      }),
+    )
+  }
+
+  /** Pairs in the party, in the order they joined (entries without a timestamp last). */
+  const partyMembers = computed(() =>
+    Object.entries(encounters.value)
+      .filter(([, e]) => placementOf(e) === 'party')
+      .map(([slug, encounter]) => ({ slug, encounter }))
+      .sort(
+        (a, b) =>
+          (a.encounter.partySince ?? Infinity) - (b.encounter.partySince ?? Infinity) ||
+          a.slug.localeCompare(b.slug),
+      ),
+  )
+
+  return {
+    encounters,
+    get,
+    save,
+    remove,
+    partyCount,
+    partyHasRoom,
+    setPlacement,
+    setOutcome,
+    partyMembers,
+    partyBlockReason,
+    partyTypeDuplicates,
+    fillMissingTypes,
+  }
 })

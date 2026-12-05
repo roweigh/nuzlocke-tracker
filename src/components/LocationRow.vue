@@ -1,9 +1,19 @@
 <script setup lang="ts">
-import { computed, ref, useId } from 'vue'
-import { formatSlug, spriteUrl } from '@/api/pokeapi'
-import { PARTY_LIMIT, placementOf, useEncountersStore, type Encounter } from '@/stores/encounters'
+import { computed, nextTick, ref, useId } from 'vue'
+import { formatSlug } from '@/api/pokeapi'
+import {
+  placementOf,
+  useEncountersStore,
+  type Encounter,
+  type Outcome,
+  type PlayerPokemon,
+} from '@/stores/encounters'
 import { useSettingsStore } from '@/stores/settings'
+import { mdiBox, mdiDelete, mdiPokeball, mdiSkullCrossbones } from '@mdi/js'
 import EncounterDialog from './EncounterDialog.vue'
+import PanelMon from './PanelMon.vue'
+import PokemonDialog from './PokemonDialog.vue'
+import PokemonSprite from './PokemonSprite.vue'
 
 const props = defineProps<{
   index: number
@@ -12,66 +22,128 @@ const props = defineProps<{
   slug: string
 }>()
 
-const STATUS_LABELS = { caught: 'Caught', fainted: 'Fainted', missed: 'Missed' } as const
-const PLACEMENT_LABELS = { party: 'Party', box: 'Box' } as const
-
 const store = useEncountersStore()
 const settings = useSettingsStore()
 const encounter = computed(() => store.get(props.slug))
 const placement = computed(() => placementOf(encounter.value))
+/** Why this pair can't move to the party (full), or null. */
+const partyBlock = computed(() => store.partyBlockReason(props.slug))
+/** A pair with a blank side (only possible when Missed) can't be killed or caught. */
+const incomplete = computed(() => !!encounter.value?.players.some((p) => !p))
 
-/** Nickname if set, otherwise "Patrat / Purrloin" ("—" for a blank side). */
-const summaryText = computed(() => {
+/** Which outcome the pair is currently in (none for a Missed pair). */
+const currentOutcome = computed<Outcome | undefined>(() =>
+  encounter.value?.status === 'fainted' ? 'fainted' : placement.value,
+)
+
+const OUTCOMES: { outcome: Outcome; label: string; icon: string }[] = [
+  { outcome: 'fainted', label: 'Kill', icon: mdiSkullCrossbones },
+  { outcome: 'box', label: 'Add to box', icon: mdiBox },
+  { outcome: 'party', label: 'Add to party', icon: mdiPokeball },
+]
+
+function outcomeDisabled(outcome: Outcome) {
+  if (incomplete.value) return true
+  return outcome === 'party' && placement.value !== 'party' && !!partyBlock.value
+}
+
+function outcomeTitle(outcome: Outcome, label: string) {
+  return outcome === 'party' && outcomeDisabled(outcome) && partyBlock.value
+    ? partyBlock.value
+    : label
+}
+
+/** Both species, e.g. "Patrat / Purrloin" ("—" for a blank side). */
+const speciesText = computed(
+  () => encounter.value?.players.map((p) => (p ? formatSlug(p.species) : '—')).join(' / ') ?? '',
+)
+
+// --- Inline nickname editing (shared, middle column) ----------------------------------------
+const editingNickname = ref(false)
+const nicknameDraft = ref('')
+const nicknameInput = ref<HTMLInputElement | null>(null)
+
+async function startNickname() {
+  nicknameDraft.value = encounter.value?.nickname ?? ''
+  editingNickname.value = true
+  await nextTick()
+  nicknameInput.value?.focus()
+  nicknameInput.value?.select()
+}
+
+function commitNickname() {
+  if (!editingNickname.value) return // already committed/cancelled (blur after Enter/Escape)
+  editingNickname.value = false
   const e = encounter.value
-  if (!e) return ''
-  return e.nickname || e.players.map((p) => (p ? formatSlug(p.species) : '—')).join(' / ')
-})
+  if (!e) return
+  const nickname = nicknameDraft.value.trim() || undefined
+  if (nickname !== e.nickname) store.save(props.slug, { ...e, nickname })
+}
+
+function cancelNickname() {
+  editingNickname.value = false
+}
 
 const expanded = ref(true)
 const dialogOpen = ref(false)
 const panelId = useId()
+
+/** Clicking blank header space toggles too; buttons inside the header do their own thing. */
+function onHeaderClick(event: MouseEvent) {
+  if (!encounter.value) return
+  if ((event.target as Element | null)?.closest('button')) return
+  expanded.value = !expanded.value
+}
 
 function onSave(e: Encounter) {
   store.save(props.slug, e)
   dialogOpen.value = false
   expanded.value = true
 }
+
+// --- Per-Pokémon editor (opened by clicking a panel sprite) ----------------------------------
+const editingSide = ref<0 | 1 | null>(null)
+
+function onSavePokemon(pokemon: PlayerPokemon) {
+  const e = encounter.value
+  const side = editingSide.value
+  editingSide.value = null
+  if (!e || side === null) return
+  const players: Encounter['players'] = [...e.players]
+  players[side] = pokemon
+  store.save(props.slug, { ...e, players })
+}
 </script>
 
 <template>
   <div class="row" :class="{ open: encounter && expanded }">
-    <!-- Logged encounter: the header toggles the details panel -->
-    <button
-      v-if="encounter"
-      type="button"
-      class="header"
-      :aria-expanded="expanded"
-      :aria-controls="panelId"
-      @click="expanded = !expanded"
-    >
-      <!-- <span class="index">{{ index }}</span> -->
+    <!-- [location] [sprites] · [expand | add] -->
+    <div class="header" :class="{ clickable: encounter }" @click="onHeaderClick">
       <span class="name">{{ name }}</span>
-      <span class="summary">
-        <span class="sprites">
-          <template v-for="(p, i) in encounter.players" :key="i">
-            <img v-if="p" :src="spriteUrl(p.speciesId)" alt="" width="32" height="32" />
-            <span v-else class="no-sprite" aria-hidden="true">—</span>
-          </template>
-        </span>
-        <span class="summary-text">{{ summaryText }}</span>
+      <span v-if="encounter" class="sprites">
+        <template v-for="(p, i) in encounter.players" :key="i">
+          <span v-if="p" class="mini-sprite"
+            ><PokemonSprite :id="p.speciesId" :shiny="p.shiny" :size="32"
+          /></span>
+          <span v-else class="no-sprite" aria-hidden="true">—</span>
+        </template>
       </span>
-      <span class="badge" :class="encounter.status">{{ STATUS_LABELS[encounter.status] }}</span>
-      <span v-if="placement" class="badge outline" :class="placement">
-        {{ PLACEMENT_LABELS[placement] }}
-      </span>
-      <span class="chevron" aria-hidden="true">›</span>
-    </button>
+      <span class="spacer" />
 
-    <!-- No encounter yet: not expandable, just an add button -->
-    <div v-else class="header static">
-      <!-- <span class="index">{{ index }}</span> -->
-      <span class="name">{{ name }}</span>
       <button
+        v-if="encounter"
+        type="button"
+        class="toggle"
+        :aria-expanded="expanded"
+        :aria-controls="panelId"
+        :aria-label="expanded ? 'Hide details' : 'Show details'"
+        @click="expanded = !expanded"
+      >
+        <span class="chevron" aria-hidden="true">›</span>
+      </button>
+      <!-- No encounter yet: not expandable, just an add button -->
+      <button
+        v-else
         type="button"
         class="add"
         :aria-label="`Add encounter at ${name}`"
@@ -83,52 +155,80 @@ function onSave(e: Encounter) {
     </div>
 
     <div v-if="encounter && expanded" :id="panelId" class="panel">
-      <dl class="details">
-        <dt>Nickname</dt>
-        <dd>{{ encounter.nickname || '—' }}</dd>
-        <dt>Status</dt>
-        <dd>{{ STATUS_LABELS[encounter.status] }}</dd>
-        <template v-if="placement">
-          <dt>Location</dt>
-          <dd>{{ PLACEMENT_LABELS[placement] }}</dd>
-        </template>
-      </dl>
-      <div class="players">
-        <section v-for="(p, i) in encounter.players" :key="i" class="player" :data-player="i">
-          <h4>{{ settings.displayName(i as 0 | 1) }}</h4>
-          <dl class="details">
-            <dt>Pokémon</dt>
-            <dd>{{ p ? formatSlug(p.species) : '—' }}</dd>
-            <dt>Level</dt>
-            <dd>{{ p?.level ?? '—' }}</dd>
-            <dt>Nature</dt>
-            <dd>{{ p?.nature || '—' }}</dd>
-          </dl>
-        </section>
-      </div>
-      <div class="actions">
-        <button type="button" @click="dialogOpen = true">Edit</button>
-        <button
-          v-if="placement === 'party'"
-          type="button"
-          class="move"
-          @click="store.setPlacement(slug, 'box')"
-        >
-          Move to box
-        </button>
-        <button
-          v-else-if="placement === 'box'"
-          type="button"
-          class="move"
-          :disabled="!store.partyHasRoom(slug)"
-          :title="
-            store.partyHasRoom(slug) ? undefined : `Party is full (${PARTY_LIMIT}/${PARTY_LIMIT})`
-          "
-          @click="store.setPlacement(slug, 'party')"
-        >
-          Move to party
-        </button>
-        <button type="button" class="danger" @click="store.remove(slug)">Delete</button>
+      <!-- [P1 sprite] [P1 info] · [shared: nickname] · [P2 info] [P2 sprite] -->
+      <div class="pair-layout">
+        <PanelMon
+          :pokemon="encounter.players[0]"
+          :player="settings.displayName(0)"
+          :side="0"
+          @edit="editingSide = 0"
+        />
+
+        <div class="shared">
+          <input
+            v-if="editingNickname"
+            ref="nicknameInput"
+            v-model="nicknameDraft"
+            class="nickname-input"
+            name="nickname"
+            maxlength="12"
+            autocomplete="off"
+            aria-label="Nickname"
+            :placeholder="speciesText"
+            @keydown.enter.prevent.stop="commitNickname"
+            @keydown.esc.prevent.stop="cancelNickname"
+            @blur="commitNickname"
+          />
+          <button
+            v-else
+            type="button"
+            class="nickname"
+            :class="{ placeholder: !encounter.nickname }"
+            title="Click to edit nickname"
+            aria-label="Edit nickname"
+            @click="startNickname"
+          >
+            {{ encounter.nickname || speciesText }}
+          </button>
+
+          <!-- Quick actions: kill / box / party / clear -->
+          <span class="quick-actions">
+            <button
+              v-for="o in OUTCOMES"
+              :key="o.outcome"
+              type="button"
+              class="qa"
+              :class="o.outcome"
+              :aria-label="o.label"
+              :title="outcomeTitle(o.outcome, o.label)"
+              :aria-pressed="currentOutcome === o.outcome"
+              :disabled="outcomeDisabled(o.outcome)"
+              @click="store.setOutcome(slug, o.outcome)"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path :d="o.icon" fill="currentColor" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              class="qa clear"
+              aria-label="Clear encounter"
+              title="Clear encounter"
+              @click="store.remove(slug)"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path :d="mdiDelete" fill="currentColor" />
+              </svg>
+            </button>
+          </span>
+        </div>
+
+        <PanelMon
+          :pokemon="encounter.players[1]"
+          :player="settings.displayName(1)"
+          :side="1"
+          @edit="editingSide = 1"
+        />
       </div>
     </div>
 
@@ -139,6 +239,16 @@ function onSave(e: Encounter) {
       :initial="encounter"
       @save="onSave"
       @close="dialogOpen = false"
+    />
+
+    <PokemonDialog
+      v-if="encounter && editingSide !== null"
+      :location-slug="slug"
+      :location-name="name"
+      :player="settings.displayName(editingSide)"
+      :initial="encounter.players[editingSide]"
+      @save="onSavePokemon"
+      @close="editingSide = null"
     />
   </div>
 </template>
@@ -165,11 +275,11 @@ function onSave(e: Encounter) {
   text-align: left;
 }
 
-button.header {
+.header.clickable {
   cursor: pointer;
 }
 
-button.header:hover {
+.header.clickable:hover {
   background: var(--color-background-mute);
 }
 
@@ -185,14 +295,11 @@ button:focus-visible {
 }
 
 .name {
-  flex: 1;
   font-weight: 500;
 }
 
-.summary {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
+.spacer {
+  flex: 1;
 }
 
 .sprites {
@@ -200,8 +307,10 @@ button:focus-visible {
   align-items: center;
 }
 
-.sprites img {
-  image-rendering: pixelated;
+.mini-sprite {
+  display: inline-block;
+  width: 32px;
+  height: 32px;
   margin-block: -0.4rem;
 }
 
@@ -211,61 +320,75 @@ button:focus-visible {
   opacity: 0.5;
 }
 
-.players {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
-  gap: 0.75rem;
-  margin-bottom: 0.75rem;
+/* Quick actions: round icon buttons; the one matching the pair's state is filled. */
+.quick-actions {
+  display: inline-flex;
+  gap: 0.35rem;
 }
 
-.player {
-  padding: 0.5rem 0.75rem;
+.qa {
+  --qa: var(--color-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0.35rem;
   border: 1px solid var(--color-border);
-  border-radius: 6px;
+  border-radius: 50%;
+  background: var(--color-background);
+  color: var(--color-text);
+  cursor: pointer;
 }
 
-.player h4 {
-  font-size: 0.9rem;
-  font-weight: 600;
-  margin-bottom: 0.3rem;
+.qa svg {
+  width: 100%;
+  height: 100%;
 }
 
-.player .details {
-  margin: 0;
+.qa.fainted {
+  --qa: hsl(0, 65%, 48%);
 }
 
-.badge {
-  padding: 0.1rem 0.5rem;
-  border-radius: 999px;
-  font-size: 0.75rem;
-  font-weight: 600;
+.qa.box {
+  --qa: hsl(210, 25%, 50%);
+}
+
+.qa.party {
+  --qa: hsl(150, 60%, 35%);
+}
+
+.qa.clear {
+  --qa: hsl(0, 65%, 48%);
+}
+
+.qa:hover:not(:disabled) {
+  border-color: var(--qa);
+  color: var(--qa);
+}
+
+.qa[aria-pressed='true'] {
+  border-color: var(--qa);
+  background: var(--qa);
   color: #fff;
 }
 
-.badge.caught {
-  background: hsl(150, 60%, 35%);
+.qa:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 
-.badge.fainted {
-  background: hsl(0, 65%, 48%);
-}
-
-.badge.missed {
-  background: hsl(0, 0%, 50%);
-}
-
-/* Party / Box: outlined so it reads as secondary to the status badge. */
-.badge.outline {
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 0;
   background: transparent;
-  border: 1px solid currentColor;
-}
-
-.badge.outline.party {
-  color: hsl(150, 60%, 35%);
-}
-
-.badge.outline.box {
-  color: hsl(210, 25%, 50%);
+  color: var(--color-text);
+  cursor: pointer;
 }
 
 .chevron {
@@ -299,42 +422,78 @@ button:focus-visible {
   border-top: 1px solid var(--color-border);
 }
 
-.details {
+/* Mirrored soul-link line: [P1 sprite][P1 info] · [nickname] · [P2 info][P2 sprite] */
+.pair-layout {
   display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: 0.2rem 1rem;
-  margin: 0 0 0.75rem;
+  grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr) auto;
+  grid-template-areas: 's0 i0 shared i1 s1';
+  align-items: center;
+  gap: 0.75rem;
 }
 
-.details dt {
-  opacity: 0.7;
+/* The two PanelMons (sprite + info) place themselves in s0/i0 and i1/s1. */
+.shared {
+  grid-area: shared;
 }
 
-.details dd {
-  margin: 0;
-}
-
-.actions {
+.shared {
   display: flex;
+  flex-direction: column;
+  align-items: center;
   gap: 0.5rem;
+  text-align: center;
 }
 
-.actions button {
-  padding: 0.3rem 0.8rem;
+/* Inline-editable nickname: plain text until clicked. */
+.nickname {
+  max-width: 14rem;
+  overflow: hidden;
+  padding: 0.15rem 0.4rem;
+  border: 0;
+  border-bottom: 1px dotted transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  font-size: 1.05rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: text;
+}
+
+.nickname:hover,
+.nickname:focus-visible {
+  border-bottom-color: currentColor;
+}
+
+.nickname.placeholder {
+  font-style: italic;
+  font-weight: 500;
+  opacity: 0.6;
+}
+
+.nickname-input {
+  width: 12rem;
+  max-width: 100%;
+  padding: 0.15rem 0.4rem;
   border: 1px solid var(--color-border);
   border-radius: 6px;
   background: var(--color-background);
   color: var(--color-text);
   font: inherit;
-  cursor: pointer;
+  font-size: 1.05rem;
+  font-weight: 600;
+  text-align: center;
 }
 
-.actions button:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.actions .danger {
-  color: hsl(0, 65%, 48%);
+/* Narrow screens: nickname on top, the two sides beneath (still mirrored). */
+@media (max-width: 560px) {
+  .pair-layout {
+    grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) auto;
+    grid-template-areas:
+      'shared shared shared shared'
+      's0 i0 i1 s1';
+  }
 }
 </style>

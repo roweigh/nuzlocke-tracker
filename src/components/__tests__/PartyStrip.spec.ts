@@ -1,0 +1,197 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia, type Pinia } from 'pinia'
+import PartyStrip from '../PartyStrip.vue'
+import { getPokemonTypes } from '@/api/pokeapi'
+import { useEncountersStore, type Encounter } from '@/stores/encounters'
+import { useSettingsStore } from '@/stores/settings'
+
+vi.mock('@/api/pokeapi', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/api/pokeapi')>()
+  return { ...actual, getPokemonTypes: vi.fn<typeof actual.getPokemonTypes>() }
+})
+
+const TYPES: Record<number, { name: string; id: number }[]> = {
+  504: [{ name: 'normal', id: 1 }],
+  509: [{ name: 'dark', id: 17 }],
+  122: [{ name: 'psychic', id: 14 }],
+  550: [{ name: 'water', id: 11 }],
+  592: [
+    { name: 'water', id: 11 },
+    { name: 'ghost', id: 8 },
+  ],
+}
+
+let pinia: Pinia
+
+beforeEach(() => {
+  localStorage.clear()
+  pinia = createPinia()
+  setActivePinia(pinia)
+  useSettingsStore().playerNames = ['Roy', 'Sam']
+  vi.mocked(getPokemonTypes).mockImplementation((id) => Promise.resolve(TYPES[id] ?? []))
+  vi.useFakeTimers()
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+const pair = (
+  nickname: string | undefined,
+  a: [string, number],
+  b: [string, number],
+): Encounter => ({
+  nickname,
+  status: 'caught',
+  placement: 'party',
+  players: [
+    { species: a[0], speciesId: a[1] },
+    { species: b[0], speciesId: b[1] },
+  ],
+})
+
+function seedParty() {
+  const store = useEncountersStore()
+  vi.setSystemTime(2000)
+  store.save('unova-route-20', pair(undefined, ['mr-mime', 122], ['patrat', 504]))
+  vi.setSystemTime(1000)
+  store.save('unova-route-19', pair('Twin', ['patrat', 504], ['purrloin', 509]))
+  // Boxed and fainted pairs never appear in the strip.
+  store.save('unova-route-4', {
+    ...pair('Boxy', ['patrat', 504], ['patrat', 504]),
+    placement: 'box',
+  })
+}
+
+const mountStrip = (player: 0 | 1) =>
+  mount(PartyStrip, { props: { player }, global: { plugins: [pinia] } })
+
+describe('PartyStrip', () => {
+  it('shows the player name, count and six slots', () => {
+    const wrapper = mountStrip(0)
+
+    expect(wrapper.get('aside').attributes('aria-label')).toBe("Roy's party")
+    expect(wrapper.get('.strip-header').text()).toContain('Roy')
+    expect(wrapper.get('.count').text()).toBe('0/6')
+    expect(wrapper.findAll('li')).toHaveLength(6)
+    expect(wrapper.findAll('.slot.empty')).toHaveLength(6)
+    // Empty slots show a Poké Ball placeholder (with 'Empty' for screen readers).
+    expect(wrapper.findAll('.slot.empty svg.pokeball')).toHaveLength(6)
+    expect(wrapper.get('.slot.empty').text()).toBe('Empty')
+  })
+
+  it("fills slots in join order with that player's Pokémon", async () => {
+    seedParty()
+    const left = mountStrip(0)
+    const right = mountStrip(1)
+    await flushPromises()
+
+    expect(left.get('.count').text()).toBe('2/6')
+    const leftSlots = left.findAll('li')
+    // Slot 1: nickname shown; species only in the tooltip (no species line, to give the sprite room).
+    expect(leftSlots[0]!.get('.name').text()).toBe('Twin')
+    expect(leftSlots[0]!.find('.species').exists()).toBe(false)
+    expect(leftSlots[0]!.get('.slot').attributes('title')).toBe('Twin (Patrat)')
+    // Slot 2: no nickname, species shown as the name.
+    expect(leftSlots[1]!.get('.name').text()).toBe('Mr Mime')
+    expect(leftSlots[1]!.get('.slot').attributes('title')).toBe('Mr Mime')
+    expect(left.findAll('.slot.empty')).toHaveLength(4)
+    expect(left.findAll('svg.pokeball')).toHaveLength(4)
+    expect(leftSlots[0]!.find('svg.pokeball').exists()).toBe(false)
+
+    // Same pairs, same slots, other player's side.
+    const rightSlots = right.findAll('li')
+    expect(rightSlots[0]!.get('.name').text()).toBe('Twin')
+    expect(rightSlots[0]!.get('.slot').attributes('title')).toBe('Twin (Purrloin)')
+    expect(rightSlots[1]!.get('.name').text()).toBe('Patrat')
+  })
+
+  it('shows Gen V types for each Pokémon', async () => {
+    seedParty()
+    const wrapper = mountStrip(0)
+    await flushPromises()
+
+    const slots = wrapper.findAll('li')
+    expect(slots[0]!.findAll('.type').map((t) => t.text())).toEqual(['Normal'])
+    expect(slots[1]!.findAll('.type').map((t) => t.text())).toEqual(['Psychic'])
+    // Outlined chip coloured by type.
+    expect(slots[1]!.get('.type').attributes('style')).toContain('--type: #F95587')
+    expect(getPokemonTypes).toHaveBeenCalledWith(122)
+  })
+
+  it('leaves types out if they fail to load', async () => {
+    vi.mocked(getPokemonTypes).mockRejectedValue(new Error('offline'))
+    seedParty()
+    const wrapper = mountStrip(0)
+    await flushPromises()
+
+    expect(wrapper.find('.type').exists()).toBe(false)
+    expect(wrapper.findAll('li')[0]!.get('.name').text()).toBe('Twin')
+  })
+
+  describe('dupe-type warning', () => {
+    const typed = (
+      slug: string,
+      since: number,
+      a: [string, number, string],
+      b: [string, number, string],
+      nickname?: string,
+    ) => {
+      vi.setSystemTime(since)
+      useEncountersStore().save(slug, {
+        nickname,
+        status: 'caught',
+        placement: 'party',
+        players: [
+          { species: a[0], speciesId: a[1], primaryType: a[2] },
+          { species: b[0], speciesId: b[1], primaryType: b[2] },
+        ],
+      })
+    }
+    const slot = (w: ReturnType<typeof mountStrip>, i: number) => w.findAll('li')[i]!
+
+    it('badges each offending Pokémon and outlines the clashing type', async () => {
+      // Saved directly to the store (as old data would be): Water on Roy's side of "Fishy"
+      // (Frillish, Water/Ghost) and on Sam's side of an un-nicknamed pair (Basculin).
+      typed('a', 1000, ['frillish', 592, 'water'], ['patrat', 504, 'normal'], 'Fishy')
+      typed('b', 2000, ['purrloin', 509, 'dark'], ['basculin', 550, 'water'])
+      const left = mountStrip(0)
+      const right = mountStrip(1)
+      await flushPromises()
+
+      const expected = 'Duplicate Type: Water\nRoy, Fishy (Frillish)\nSam, Basculin'
+      for (const badge of [slot(left, 0).get('.dupe-badge'), slot(right, 1).get('.dupe-badge')]) {
+        expect(badge.attributes('title')).toBe(expected)
+        expect(badge.attributes('aria-label')).toBe(expected)
+      }
+      // Non-clashing Pokémon have no badge.
+      expect(slot(left, 1).find('.dupe-badge').exists()).toBe(false)
+      expect(slot(right, 0).find('.dupe-badge').exists()).toBe(false)
+
+      // Only the clashing (primary) type chip is outlined in amber.
+      const fishyTypes = slot(left, 0).findAll('.type')
+      expect(fishyTypes.map((t) => [t.text(), t.classes('clash')])).toEqual([
+        ['Water', true],
+        ['Ghost', false],
+      ])
+      // Both chips keep their normal type colour; the clash only thickens the border.
+      expect(fishyTypes[0]!.attributes('style')).toContain('--type: #6390F0')
+      expect(fishyTypes[1]!.attributes('style')).toContain('--type: #735797')
+
+      // No banner, no red slot border, and the slot's own tooltip is unchanged.
+      expect(left.find('.dupe-warning').exists()).toBe(false)
+      expect(left.find('.slot.duplicate').exists()).toBe(false)
+      expect(slot(left, 0).get('.slot').attributes('title')).toBe('Fishy (Frillish)')
+    })
+
+    it('shows no warning when all primary types differ', async () => {
+      typed('a', 1000, ['basculin', 550, 'water'], ['patrat', 504, 'normal'])
+      const wrapper = mountStrip(0)
+      await flushPromises()
+
+      expect(wrapper.find('.dupe-badge').exists()).toBe(false)
+      expect(wrapper.find('.type.clash').exists()).toBe(false)
+    })
+  })
+})

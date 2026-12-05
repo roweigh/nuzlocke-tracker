@@ -32,6 +32,7 @@ const fakeRegion = {
 afterEach(() => {
   vi.unstubAllGlobals()
   clearCache()
+  localStorage.clear() // player names / encounters persist; don't leak between tests
 })
 
 describe('HomeView', () => {
@@ -86,6 +87,25 @@ describe('HomeView', () => {
     await wrapper.vm.$nextTick()
 
     expect(wrapper.get('.party-count').text()).toBe('Party 1/6')
+  })
+
+  it('shows a party strip for each player', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<FetchStub>().mockResolvedValue({ ok: true, json: () => Promise.resolve(fakeRegion) }),
+    )
+    const pinia = createPinia()
+    const wrapper = mount(HomeView, { global: { plugins: [pinia] } })
+    await flushPromises()
+
+    const strips = wrapper.findAll('aside.party-strip')
+    expect(strips.map((s) => s.attributes('aria-label'))).toEqual([
+      "Player 1's party",
+      "Player 2's party",
+    ])
+
+    await wrapper.get('input[name="player-0"]').setValue('Roy')
+    expect(strips[0]!.attributes('aria-label')).toBe("Roy's party")
   })
 
   it('lets you rename the soul-link players', async () => {

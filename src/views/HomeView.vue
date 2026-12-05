@@ -13,6 +13,7 @@ import { B2W2_PROGRESSION } from '@/data/progression/b2w2'
 import { orderLocations } from '@/data/progression/order'
 import LocationRow from '@/components/LocationRow.vue'
 import PlayerNames from '@/components/PlayerNames.vue'
+import PartyStrip from '@/components/PartyStrip.vue'
 import { PARTY_LIMIT, useEncountersStore } from '@/stores/encounters'
 
 const REGION_ID = 5
@@ -58,11 +59,18 @@ onMounted(() => {
   // Warm the species cache in the background so the encounter dialog opens with the list ready.
   // Errors are ignored here: the dialog shows its own message and retries (failures aren't cached).
   listSpecies().catch(() => {})
+  // Older saved Pokémon may lack their primary type (needed for the dupe-type clause).
+  encounters.fillMissingTypes()
 })
 </script>
 
 <template>
   <section>
+    <div class="party-strips">
+      <PartyStrip :player="0" />
+      <PartyStrip :player="1" />
+    </div>
+
     <p v-if="error" class="error">
       {{ error }}
       <button @click="load">Retry</button>
@@ -98,6 +106,16 @@ onMounted(() => {
 </template>
 
 <style scoped>
+/* Narrow screens: the two party rows stack above the list. Wide screens: the strips are pinned. */
+@media (max-width: 1099.98px) {
+  .party-strips {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    margin-bottom: 1.5rem;
+  }
+}
+
 .title-row {
   display: flex;
   flex-wrap: wrap;

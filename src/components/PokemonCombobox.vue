@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useId, watch } from 'vue'
 import { spriteUrl } from '@/api/pokeapi'
+import PokemonSprite from './PokemonSprite.vue'
 
 export interface PokemonOption {
   /** Species slug, e.g. `mr-mime`. */
@@ -20,6 +21,8 @@ const props = defineProps<{
   inputId?: string
   /** `name` attribute for the text input (default `species`). */
   name?: string
+  /** Preview the selected Pokémon's shiny sprite. */
+  shiny?: boolean
 }>()
 
 /** Selected species slug, or null when nothing valid is picked. */
@@ -173,14 +176,9 @@ defineExpose({ focus: () => input.value?.focus() })
       @keydown.enter="onEnter"
       @keydown.esc="onEscape"
     />
-    <img
-      v-if="selected"
-      class="selected-sprite"
-      :src="spriteUrl(selected.id)"
-      alt=""
-      width="32"
-      height="32"
-    />
+    <span v-if="selected" class="selected-sprite">
+      <PokemonSprite :id="selected.id" :shiny="shiny" :size="32" />
+    </span>
 
     <ul v-show="open" :id="listboxId" ref="listbox" class="listbox" role="listbox">
       <li v-if="loading && !flat.length" class="note">Loading Pokémon…</li>
@@ -238,16 +236,18 @@ input {
   font: inherit;
 }
 
+/* The selected Pokémon's sprite sits at the start of the input. */
 .combobox:has(.selected-sprite) input {
-  padding-right: 2.5rem;
+  padding-left: 2.6rem;
 }
 
 .selected-sprite {
   position: absolute;
-  right: 0.3rem;
+  left: 0.3rem;
   top: 50%;
+  width: 32px;
+  height: 32px;
   transform: translateY(-50%);
-  image-rendering: pixelated;
   pointer-events: none;
 }
 

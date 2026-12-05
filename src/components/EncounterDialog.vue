@@ -1,17 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, useId, watch } from 'vue'
-import {
-  formatSlug,
-  getLocationSpecies,
-  idFromUrl,
-  listSpecies,
-  type NamedResource,
-} from '@/api/pokeapi'
-import PokemonCombobox, { type PokemonOption } from './PokemonCombobox.vue'
-import { B2W2_VERSIONS } from '@/data/progression/b2w2'
+import { getPokemonTypes, idFromUrl } from '@/api/pokeapi'
+import PokemonCombobox from './PokemonCombobox.vue'
+import { usePokemonOptions } from '@/composables/usePokemonOptions'
 import { NATURES } from '@/data/natures'
 import {
-  PARTY_LIMIT,
   placementOf,
   useEncountersStore,
   type Encounter,
@@ -49,11 +42,13 @@ interface Side {
   species: string | null
   level: number | ''
   nature: string
+  shiny: boolean
 }
 const sideFrom = (p: PlayerPokemon | null | undefined): Side => ({
   species: p?.species ?? null,
   level: p?.level ?? '',
   nature: p?.nature ?? '',
+  shiny: !!p?.shiny,
 })
 
 const nickname = ref(props.initial?.nickname ?? '')
@@ -79,44 +74,76 @@ const PLACEMENTS: { value: Placement; label: string }[] = [
   { value: 'box', label: 'Boxed' },
 ]
 
-// Data
-const allSpecies = ref<NamedResource[]>([])
-const speciesError = ref<string | null>(null)
-const locationPokemon = ref<NamedResource[]>([])
-const suggestionsLoading = ref(true)
-const suggestionsError = ref<string | null>(null)
+// Data: species options (location species first)
+const {
+  speciesByName,
+  suggestions,
+  allOptions,
+  loading: suggestionsLoading,
+  speciesError,
+  suggestionsError,
+  load,
+} = usePokemonOptions(() => props.locationSlug)
 
-const speciesByName = computed(() => new Map(allSpecies.value.map((s) => [s.name, s])))
+// --- Dupe-type clause -------------------------------------------------------------------------
+// Gen V primary type of each side's picked Pokémon (null while unknown/loading).
+const sideTypes = reactive<[string | null, string | null]>([
+  props.initial?.players[0]?.primaryType ?? null,
+  props.initial?.players[1]?.primaryType ?? null,
+])
+const typeLoads: [Promise<void> | null, Promise<void> | null] = [null, null]
 
-/** Maps a Pokémon (which may be a form, e.g. `basculin-red-striped`) to its species. */
-function toSpecies(pokemonName: string): NamedResource | undefined {
-  const exact = speciesByName.value.get(pokemonName)
-  if (exact) return exact
-  return allSpecies.value
-    .filter((s) => pokemonName.startsWith(`${s.name}-`))
-    .sort((a, b) => b.name.length - a.name.length)[0]
+function speciesIdOf(i: 0 | 1): number | undefined {
+  const name = sides[i].species
+  if (!name) return undefined
+  const s = speciesByName.value.get(name)
+  if (s) return idFromUrl(s.url)
+  const p = props.initial?.players[i]
+  return p?.species === name ? p.speciesId : undefined
 }
 
-const toOption = (s: NamedResource): PokemonOption => ({
-  name: s.name,
-  id: idFromUrl(s.url),
-  label: formatSlug(s.name),
-})
+for (const i of PLAYERS) {
+  watch(
+    () => speciesIdOf(i),
+    (id, oldId) => {
+      if (id === oldId && sideTypes[i]) return
+      if (id === undefined) {
+        sideTypes[i] = null
+        typeLoads[i] = null
+        return
+      }
+      const initial = props.initial?.players[i]
+      if (initial?.speciesId === id && initial.primaryType) {
+        sideTypes[i] = initial.primaryType
+        return
+      }
+      sideTypes[i] = null
+      typeLoads[i] = getPokemonTypes(id)
+        .then((types) => {
+          if (speciesIdOf(i) === id) sideTypes[i] = types[0]?.name ?? null
+        })
+        .catch(() => {
+          // Unknown type: the clause can't be checked for this side.
+        })
+    },
+    { immediate: true },
+  )
+}
 
-/** Species found at this location (forms merged into their species), de-duplicated, dex order. */
-const suggestions = computed(() => {
-  const seen = new Set<string>()
-  const out: PokemonOption[] = []
-  for (const p of locationPokemon.value) {
-    const s = toSpecies(p.name)
-    if (!s || seen.has(s.name)) continue
-    seen.add(s.name)
-    out.push(toOption(s))
-  }
-  return out.sort((a, b) => a.id - b.id)
-})
+/**
+ * Why this pair can't go in the party (only when it's full; this pair's own slot doesn't count),
+ * or null. Dupe-type clashes are allowed and flagged in the party strips instead.
+ */
+const partyReason = computed(() => encounters.partyBlockReason(props.locationSlug))
 
-const allOptions = computed(() => allSpecies.value.map(toOption))
+// If Party becomes unavailable, fall back to Boxed.
+watch(
+  partyReason,
+  (reason) => {
+    if (reason && placement.value === 'party') placement.value = 'box'
+  },
+  { immediate: true },
+)
 
 watch([() => sides[0].species, () => sides[1].species, status, placement], () => {
   formError.value = null
@@ -139,19 +166,25 @@ function readSide(i: 0 | 1): PlayerPokemon | null | string {
     speciesId: idFromUrl(picked.url),
     level,
     nature: side.nature || undefined,
+    primaryType: sideTypes[i] ?? undefined,
+    ...(side.shiny ? { shiny: true } : {}),
   }
 }
 
-function onSave() {
+async function onSave() {
+  const caught = status.value === 'caught'
+  // Make sure both primary types are known so they're saved (the party strip's dupe-type warning
+  // needs them, including for boxed pairs that move into the party later).
+  if (caught) await Promise.all(typeLoads)
+
   const players = PLAYERS.map(readSide)
   const error = players.find((p): p is string => typeof p === 'string')
   if (error) {
     formError.value = error
     return
   }
-  const caught = status.value === 'caught'
-  if (caught && placement.value === 'party' && !partyHasRoom.value) {
-    formError.value = `The party is full (${PARTY_LIMIT} pairs). Box a pair first.`
+  if (caught && placement.value === 'party' && partyReason.value) {
+    formError.value = `Can't add to the party: ${partyReason.value}. Box it instead.`
     return
   }
   emit('save', {
@@ -162,20 +195,9 @@ function onSave() {
   })
 }
 
-onMounted(async () => {
+onMounted(() => {
   dialog.value?.showModal()
-
-  const [speciesResult, locationResult] = await Promise.allSettled([
-    listSpecies(),
-    getLocationSpecies(props.locationSlug, B2W2_VERSIONS),
-  ])
-
-  if (speciesResult.status === 'fulfilled') allSpecies.value = speciesResult.value
-  else speciesError.value = 'Could not load the Pokémon list. Close and try again.'
-
-  if (locationResult.status === 'fulfilled') locationPokemon.value = locationResult.value
-  else suggestionsError.value = 'Could not load suggestions for this location.'
-  suggestionsLoading.value = false
+  void load()
 })
 </script>
 
@@ -202,6 +224,7 @@ onMounted(async () => {
               :suggested="suggestions"
               :all="allOptions"
               :loading="suggestionsLoading"
+              :shiny="sides[i].shiny"
             />
           </div>
 
@@ -224,6 +247,11 @@ onMounted(async () => {
               </select>
             </label>
           </div>
+
+          <label class="shiny-toggle">
+            <input v-model="sides[i].shiny" type="checkbox" :name="`shiny-${i}`" />
+            <span>Shiny</span>
+          </label>
         </fieldset>
       </div>
       <p v-if="speciesError" class="error">{{ speciesError }}</p>
@@ -248,14 +276,12 @@ onMounted(async () => {
               type="radio"
               name="placement"
               :value="p.value"
-              :disabled="p.value === 'party' && !partyHasRoom"
+              :disabled="p.value === 'party' && !!partyReason"
             />
             {{ p.label }}
           </label>
         </div>
-        <p v-if="!partyHasRoom" class="muted">
-          Party is full ({{ PARTY_LIMIT }}/{{ PARTY_LIMIT }}).
-        </p>
+        <p v-if="partyReason" class="muted party-reason">{{ partyReason }}.</p>
       </fieldset>
 
       <p v-if="formError" class="error" role="alert">{{ formError }}</p>
@@ -324,7 +350,7 @@ legend {
   opacity: 0.8;
 }
 
-input:not([type='radio']),
+input:not([type='radio'], [type='checkbox']),
 select {
   padding: 0.4rem 0.6rem;
   border: 1px solid var(--color-border);
@@ -414,6 +440,14 @@ select {
   outline: 2px solid hsla(160, 100%, 37%, 1);
   outline-offset: 2px;
   z-index: 1;
+}
+
+.shiny-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  align-self: flex-start;
+  cursor: pointer;
 }
 
 .pair {

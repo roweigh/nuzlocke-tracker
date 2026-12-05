@@ -3,7 +3,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia, type Pinia } from 'pinia'
 import EncounterDialog from '../EncounterDialog.vue'
 import PokemonCombobox from '../PokemonCombobox.vue'
-import { getLocationSpecies, listSpecies } from '@/api/pokeapi'
+import { getLocationSpecies, getPokemonTypes, listSpecies } from '@/api/pokeapi'
 import { useSettingsStore } from '@/stores/settings'
 import { PARTY_LIMIT, useEncountersStore, type Encounter } from '@/stores/encounters'
 
@@ -13,6 +13,7 @@ vi.mock('@/api/pokeapi', async (importOriginal) => {
     ...actual,
     listSpecies: vi.fn<typeof actual.listSpecies>(),
     getLocationSpecies: vi.fn<typeof actual.getLocationSpecies>(),
+    getPokemonTypes: vi.fn<typeof actual.getPokemonTypes>(),
   }
 })
 
@@ -24,6 +25,15 @@ const pokemon = (name: string, id: number) => ({
   name,
   url: `https://pokeapi.co/api/v2/pokemon/${id}/`,
 })
+
+/** Gen V primary types used in these tests. */
+const TYPES: Record<number, { name: string; id: number }> = {
+  122: { name: 'psychic', id: 14 },
+  504: { name: 'normal', id: 1 },
+  506: { name: 'normal', id: 1 },
+  509: { name: 'dark', id: 17 },
+  550: { name: 'water', id: 11 },
+}
 
 let pinia: Pinia
 
@@ -38,7 +48,11 @@ beforeEach(() => {
     species('mr-mime', 122),
     species('patrat', 504),
     species('purrloin', 509),
+    species('lillipup', 506),
   ])
+  vi.mocked(getPokemonTypes).mockImplementation((id) =>
+    Promise.resolve(TYPES[id] ? [TYPES[id]!] : []),
+  )
   vi.mocked(getLocationSpecies).mockResolvedValue([
     pokemon('patrat', 504),
     pokemon('purrloin', 509),
@@ -63,6 +77,13 @@ async function pickSpecies(wrapper: VueWrapper, i: 0 | 1, label: string) {
     .findAll('[role="option"]')
     .find((o) => o.text().includes(label))!
     .trigger('mousedown')
+  await flushPromises() // let the picked Pokémon's type load
+}
+
+/** Submits the form and waits for the (async) save. */
+async function submit(wrapper: VueWrapper) {
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
 }
 
 describe('EncounterDialog', () => {
@@ -76,7 +97,7 @@ describe('EncounterDialog', () => {
     expect(boxes).toHaveLength(2)
     for (const box of boxes) {
       expect(box.props('suggested').map((o) => o.label)).toEqual(['Patrat', 'Purrloin', 'Basculin'])
-      expect(box.props('all')).toHaveLength(4)
+      expect(box.props('all')).toHaveLength(5)
     }
   })
 
@@ -103,19 +124,28 @@ describe('EncounterDialog', () => {
   it('requires both Pokémon unless the encounter was missed', async () => {
     const wrapper = await mountDialog()
     await pickSpecies(wrapper, 0, 'Patrat')
-    await wrapper.get('form').trigger('submit')
+    await submit(wrapper)
 
     expect(wrapper.text()).toContain('Pick a Pokémon for Sam.')
     expect(wrapper.emitted('save')).toBeUndefined()
 
     await wrapper.get('input[value="missed"]').setValue()
-    await wrapper.get('form').trigger('submit')
+    await submit(wrapper)
 
     expect(wrapper.emitted('save')?.[0]).toEqual([
       {
         nickname: undefined,
         status: 'missed',
-        players: [{ species: 'patrat', speciesId: 504, level: undefined, nature: undefined }, null],
+        players: [
+          {
+            species: 'patrat',
+            speciesId: 504,
+            level: undefined,
+            nature: undefined,
+            primaryType: 'normal',
+          },
+          null,
+        ],
       },
     ])
   })
@@ -125,7 +155,7 @@ describe('EncounterDialog', () => {
     await pickSpecies(wrapper, 0, 'Patrat')
     await pickSpecies(wrapper, 1, 'Purrloin')
     await wrapper.get('input[name="level-1"]').setValue(101)
-    await wrapper.get('form').trigger('submit')
+    await submit(wrapper)
 
     expect(wrapper.text()).toContain("Sam's level must be between 1 and 100.")
     expect(wrapper.emitted('save')).toBeUndefined()
@@ -140,18 +170,47 @@ describe('EncounterDialog', () => {
     await pickSpecies(wrapper, 1, 'Purrloin')
     await wrapper.get('input[name="level-1"]').setValue(5)
     await wrapper.get('input[value="fainted"]').setValue()
-    await wrapper.get('form').trigger('submit')
+    await submit(wrapper)
 
     expect(wrapper.emitted('save')?.[0]).toEqual([
       {
         nickname: 'Twin',
         status: 'fainted',
         players: [
-          { species: 'mr-mime', speciesId: 122, level: 7, nature: 'Timid' },
-          { species: 'purrloin', speciesId: 509, level: 5, nature: undefined },
+          { species: 'mr-mime', speciesId: 122, level: 7, nature: 'Timid', primaryType: 'psychic' },
+          { species: 'purrloin', speciesId: 509, level: 5, nature: undefined, primaryType: 'dark' },
         ],
       },
     ])
+  })
+
+  it('marks a side as shiny', async () => {
+    const wrapper = await mountDialog()
+    await pickSpecies(wrapper, 0, 'Patrat')
+    await pickSpecies(wrapper, 1, 'Purrloin')
+    await wrapper.get('input[name="shiny-0"]').setValue(true)
+    expect(wrapper.findAllComponents(PokemonCombobox)[0]!.props('shiny')).toBe(true)
+    await submit(wrapper)
+
+    const saved = wrapper.emitted('save')![0]![0] as Encounter
+    const [p0, p1] = saved.players
+    expect(p0).toMatchObject({ species: 'patrat', shiny: true })
+    expect(p1).not.toHaveProperty('shiny')
+  })
+
+  it('prefills the shiny checkbox from an existing encounter', async () => {
+    const wrapper = await mountDialog({
+      initial: {
+        status: 'caught',
+        players: [
+          { species: 'patrat', speciesId: 504 },
+          { species: 'purrloin', speciesId: 509, shiny: true },
+        ],
+      },
+    })
+    const checked = (i: number) =>
+      (wrapper.get(`input[name="shiny-${i}"]`).element as HTMLInputElement).checked
+    expect([checked(0), checked(1)]).toEqual([false, true])
   })
 
   it('prefills both columns from an existing encounter', async () => {
@@ -205,7 +264,7 @@ describe('EncounterDialog', () => {
       await pickSpecies(wrapper, 0, 'Patrat')
       await pickSpecies(wrapper, 1, 'Purrloin')
       await wrapper.get('input[name="placement"][value="box"]').setValue()
-      await wrapper.get('form').trigger('submit')
+      await submit(wrapper)
 
       expect(wrapper.emitted('save')?.[0]?.[0]).toMatchObject({
         status: 'caught',
@@ -228,6 +287,50 @@ describe('EncounterDialog', () => {
 
       expect(radio(wrapper, 'party').checked).toBe(true)
       expect(radio(wrapper, 'party').disabled).toBe(false)
+    })
+
+    describe('dupe-type clause', () => {
+      const waterInParty = () =>
+        useEncountersStore().save('unova-route-20', {
+          nickname: 'Fishy',
+          status: 'caught',
+          placement: 'party',
+          players: [
+            { species: 'basculin', speciesId: 550, primaryType: 'water' },
+            { species: 'mr-mime', speciesId: 122, primaryType: 'psychic' },
+          ],
+        })
+
+      it('does not block the party for a dupe-type clash (the strips flag it instead)', async () => {
+        waterInParty()
+        const wrapper = await mountDialog()
+        await pickSpecies(wrapper, 0, 'Patrat')
+        await pickSpecies(wrapper, 1, 'Basculin') // Water, like Fishy
+
+        expect(radio(wrapper, 'party').disabled).toBe(false)
+        expect(radio(wrapper, 'party').checked).toBe(true)
+        expect(wrapper.find('.party-reason').exists()).toBe(false)
+
+        await submit(wrapper)
+        expect(wrapper.emitted('save')?.[0]?.[0]).toMatchObject({
+          placement: 'party',
+          players: [{ primaryType: 'normal' }, { primaryType: 'water' }],
+        })
+      })
+
+      it('allows the party when the types are all different', async () => {
+        waterInParty()
+        const wrapper = await mountDialog()
+        await pickSpecies(wrapper, 0, 'Patrat')
+        await pickSpecies(wrapper, 1, 'Purrloin')
+
+        expect(radio(wrapper, 'party').disabled).toBe(false)
+        await submit(wrapper)
+        expect(wrapper.emitted('save')?.[0]?.[0]).toMatchObject({
+          placement: 'party',
+          players: [{ primaryType: 'normal' }, { primaryType: 'dark' }],
+        })
+      })
     })
   })
 

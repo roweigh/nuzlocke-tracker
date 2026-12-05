@@ -5,9 +5,13 @@ import {
   englishName,
   formatSlug,
   getLocationSpecies,
+  generationNumber,
+  getNextEvolutions,
+  getPokemonTypes,
   getRegion,
   idFromUrl,
   listSpecies,
+  spriteUrl,
 } from '../pokeapi'
 
 type FetchStub = (url: string) => Promise<unknown>
@@ -177,5 +181,154 @@ describe('listSpecies', () => {
     )
 
     expect((await listSpecies()).map((s) => s.name)).toEqual(['bulbasaur', 'genesect'])
+  })
+})
+
+describe('generationNumber', () => {
+  it('parses roman numerals', () => {
+    expect(generationNumber('generation-i')).toBe(1)
+    expect(generationNumber('generation-iv')).toBe(4)
+    expect(generationNumber('generation-v')).toBe(5)
+    expect(generationNumber('generation-ix')).toBe(9)
+  })
+})
+
+describe('getPokemonTypes', () => {
+  const TYPE_IDS: Record<string, number> = { normal: 1, steel: 9, electric: 13, fairy: 18 }
+  const slot = (n: number, name: string) => ({
+    slot: n,
+    type: { name, url: `${BASE_URL}/type/${TYPE_IDS[name]}/` },
+  })
+  const pokemonData: Record<string, unknown> = {
+    // Clefairy: Fairy now, Normal up to Gen V.
+    [`${BASE_URL}/pokemon/35`]: {
+      types: [slot(1, 'fairy')],
+      past_types: [{ generation: { name: 'generation-v', url: '' }, types: [slot(1, 'normal')] }],
+    },
+    // Magneton: the Gen I entry doesn't apply to Gen V, so current types are used.
+    [`${BASE_URL}/pokemon/82`]: {
+      types: [slot(2, 'steel'), slot(1, 'electric')],
+      past_types: [{ generation: { name: 'generation-i', url: '' }, types: [slot(1, 'electric')] }],
+    },
+    [`${BASE_URL}/pokemon/504`]: { types: [slot(1, 'normal')], past_types: [] },
+  }
+
+  function stubPokemon() {
+    const fetchMock = vi
+      .fn<FetchStub>()
+      .mockImplementation((url) =>
+        Promise.resolve({ ok: true, json: () => Promise.resolve(pokemonData[url]) }),
+      )
+    vi.stubGlobal('fetch', fetchMock)
+    return fetchMock
+  }
+
+  it('uses Gen V types from past_types', async () => {
+    stubPokemon()
+    expect(await getPokemonTypes(35)).toEqual([{ name: 'normal', id: 1 }])
+  })
+
+  it('ignores past types from before Gen V and orders by slot', async () => {
+    stubPokemon()
+    expect(await getPokemonTypes(82)).toEqual([
+      { name: 'electric', id: 13 },
+      { name: 'steel', id: 9 },
+    ])
+  })
+
+  it('falls back to current types', async () => {
+    stubPokemon()
+    expect(await getPokemonTypes(504)).toEqual([{ name: 'normal', id: 1 }])
+  })
+
+  it('caches per Pokémon', async () => {
+    const fetchMock = stubPokemon()
+    await getPokemonTypes(504)
+    await getPokemonTypes(504)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('spriteUrl', () => {
+  it('gives the normal or shiny front sprite', () => {
+    expect(spriteUrl(504)).toMatch(/\/sprites\/pokemon\/504\.png$/)
+    expect(spriteUrl(504, true)).toMatch(/\/sprites\/pokemon\/shiny\/504\.png$/)
+  })
+})
+
+describe('getNextEvolutions', () => {
+  const sp = (name: string, id: number) => ({
+    name,
+    url: `${BASE_URL}/pokemon-species/${id}/`,
+  })
+  const link = (s: { name: string; url: string }, ...evolves_to: unknown[]) => ({
+    species: s,
+    evolves_to,
+  })
+  const data: Record<string, unknown> = {
+    [`${BASE_URL}/pokemon-species/509`]: {
+      evolution_chain: { url: `${BASE_URL}/evolution-chain/262/` },
+    },
+    [`${BASE_URL}/pokemon-species/510`]: {
+      evolution_chain: { url: `${BASE_URL}/evolution-chain/262/` },
+    },
+    [`${BASE_URL}/evolution-chain/262/`]: {
+      chain: link(sp('purrloin', 509), link(sp('liepard', 510))),
+    },
+    [`${BASE_URL}/pokemon-species/133`]: {
+      evolution_chain: { url: `${BASE_URL}/evolution-chain/67/` },
+    },
+    [`${BASE_URL}/evolution-chain/67/`]: {
+      chain: link(
+        sp('eevee', 133),
+        link(sp('vaporeon', 134)),
+        link(sp('espeon', 196)),
+        link(sp('leafeon', 470)),
+        link(sp('sylveon', 700)),
+      ),
+    },
+    [`${BASE_URL}/pokemon-species/2`]: {
+      evolution_chain: { url: `${BASE_URL}/evolution-chain/1/` },
+    },
+    [`${BASE_URL}/evolution-chain/1/`]: {
+      chain: link(sp('bulbasaur', 1), link(sp('ivysaur', 2), link(sp('venusaur', 3)))),
+    },
+  }
+
+  function stub() {
+    const fetchMock = vi
+      .fn<FetchStub>()
+      .mockImplementation((url) =>
+        Promise.resolve({ ok: true, json: () => Promise.resolve(data[url]) }),
+      )
+    vi.stubGlobal('fetch', fetchMock)
+    return fetchMock
+  }
+
+  const names = (list: { name: string }[]) => list.map((s) => s.name)
+
+  it('finds the next stage anywhere in the chain', async () => {
+    stub()
+    expect(names(await getNextEvolutions(509))).toEqual(['liepard'])
+    expect(names(await getNextEvolutions(2))).toEqual(['venusaur'])
+  })
+
+  it('returns every branch, limited to Gen V', async () => {
+    stub()
+    expect(names(await getNextEvolutions(133))).toEqual(['vaporeon', 'espeon', 'leafeon'])
+  })
+
+  it('is empty for a fully evolved species', async () => {
+    stub()
+    expect(await getNextEvolutions(510)).toEqual([])
+  })
+
+  it('caches per species and shares the chain', async () => {
+    const fetchMock = stub()
+    await getNextEvolutions(509)
+    await getNextEvolutions(509)
+    expect(fetchMock).toHaveBeenCalledTimes(2) // species + chain
+    await getNextEvolutions(510)
+    expect(fetchMock).toHaveBeenCalledTimes(3) // species only; chain reused
   })
 })

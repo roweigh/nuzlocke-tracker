@@ -1,0 +1,481 @@
+<script setup lang="ts">
+import { computed, onMounted, reactive, ref, useId, watch } from 'vue'
+import {
+  formatSlug,
+  getLocationSpecies,
+  idFromUrl,
+  listSpecies,
+  type NamedResource,
+} from '@/api/pokeapi'
+import PokemonCombobox, { type PokemonOption } from './PokemonCombobox.vue'
+import { B2W2_VERSIONS } from '@/data/progression/b2w2'
+import { NATURES } from '@/data/natures'
+import {
+  PARTY_LIMIT,
+  placementOf,
+  useEncountersStore,
+  type Encounter,
+  type EncounterStatus,
+  type Placement,
+  type PlayerPokemon,
+} from '@/stores/encounters'
+import { useSettingsStore } from '@/stores/settings'
+
+const props = defineProps<{
+  locationSlug: string
+  locationName: string
+  initial?: Encounter
+}>()
+
+const emit = defineEmits<{
+  save: [encounter: Encounter]
+  close: []
+}>()
+
+const STATUSES: { value: EncounterStatus; label: string }[] = [
+  { value: 'caught', label: 'Caught' },
+  { value: 'fainted', label: 'Fainted' },
+  { value: 'missed', label: 'Missed' },
+]
+
+const dialog = ref<HTMLDialogElement | null>(null)
+const uid = useId()
+
+const settings = useSettingsStore()
+const PLAYERS = [0, 1] as const
+
+// Form state
+interface Side {
+  species: string | null
+  level: number | ''
+  nature: string
+}
+const sideFrom = (p: PlayerPokemon | null | undefined): Side => ({
+  species: p?.species ?? null,
+  level: p?.level ?? '',
+  nature: p?.nature ?? '',
+})
+
+const nickname = ref(props.initial?.nickname ?? '')
+const sides = reactive<[Side, Side]>([
+  sideFrom(props.initial?.players[0]),
+  sideFrom(props.initial?.players[1]),
+])
+const status = ref<EncounterStatus>(props.initial?.status ?? 'caught')
+const formError = ref<string | null>(null)
+
+// Party / box (only for caught pairs). This pair's own party slot doesn't count against the limit.
+const encounters = useEncountersStore()
+const partyHasRoom = computed(() => encounters.partyHasRoom(props.locationSlug))
+const placement = ref<Placement>(
+  props.initial?.status === 'caught'
+    ? placementOf(props.initial)!
+    : partyHasRoom.value
+      ? 'party'
+      : 'box',
+)
+const PLACEMENTS: { value: Placement; label: string }[] = [
+  { value: 'party', label: 'Party' },
+  { value: 'box', label: 'Boxed' },
+]
+
+// Data
+const allSpecies = ref<NamedResource[]>([])
+const speciesError = ref<string | null>(null)
+const locationPokemon = ref<NamedResource[]>([])
+const suggestionsLoading = ref(true)
+const suggestionsError = ref<string | null>(null)
+
+const speciesByName = computed(() => new Map(allSpecies.value.map((s) => [s.name, s])))
+
+/** Maps a Pokémon (which may be a form, e.g. `basculin-red-striped`) to its species. */
+function toSpecies(pokemonName: string): NamedResource | undefined {
+  const exact = speciesByName.value.get(pokemonName)
+  if (exact) return exact
+  return allSpecies.value
+    .filter((s) => pokemonName.startsWith(`${s.name}-`))
+    .sort((a, b) => b.name.length - a.name.length)[0]
+}
+
+const toOption = (s: NamedResource): PokemonOption => ({
+  name: s.name,
+  id: idFromUrl(s.url),
+  label: formatSlug(s.name),
+})
+
+/** Species found at this location (forms merged into their species), de-duplicated, dex order. */
+const suggestions = computed(() => {
+  const seen = new Set<string>()
+  const out: PokemonOption[] = []
+  for (const p of locationPokemon.value) {
+    const s = toSpecies(p.name)
+    if (!s || seen.has(s.name)) continue
+    seen.add(s.name)
+    out.push(toOption(s))
+  }
+  return out.sort((a, b) => a.id - b.id)
+})
+
+const allOptions = computed(() => allSpecies.value.map(toOption))
+
+watch([() => sides[0].species, () => sides[1].species, status, placement], () => {
+  formError.value = null
+})
+
+/** Validates one side; returns the Pokémon, `null` for a blank side, or an error message. */
+function readSide(i: 0 | 1): PlayerPokemon | null | string {
+  const side = sides[i]
+  const player = settings.displayName(i)
+  const picked = side.species ? speciesByName.value.get(side.species) : undefined
+  if (!picked) {
+    return status.value === 'missed' ? null : `Pick a Pokémon for ${player}.`
+  }
+  const level = side.level === '' ? undefined : Number(side.level)
+  if (level !== undefined && (!Number.isInteger(level) || level < 1 || level > 100)) {
+    return `${player}'s level must be between 1 and 100.`
+  }
+  return {
+    species: picked.name,
+    speciesId: idFromUrl(picked.url),
+    level,
+    nature: side.nature || undefined,
+  }
+}
+
+function onSave() {
+  const players = PLAYERS.map(readSide)
+  const error = players.find((p): p is string => typeof p === 'string')
+  if (error) {
+    formError.value = error
+    return
+  }
+  const caught = status.value === 'caught'
+  if (caught && placement.value === 'party' && !partyHasRoom.value) {
+    formError.value = `The party is full (${PARTY_LIMIT} pairs). Box a pair first.`
+    return
+  }
+  emit('save', {
+    nickname: nickname.value.trim() || undefined,
+    status: status.value,
+    players: players as [PlayerPokemon | null, PlayerPokemon | null],
+    ...(caught ? { placement: placement.value } : {}),
+  })
+}
+
+onMounted(async () => {
+  dialog.value?.showModal()
+
+  const [speciesResult, locationResult] = await Promise.allSettled([
+    listSpecies(),
+    getLocationSpecies(props.locationSlug, B2W2_VERSIONS),
+  ])
+
+  if (speciesResult.status === 'fulfilled') allSpecies.value = speciesResult.value
+  else speciesError.value = 'Could not load the Pokémon list. Close and try again.'
+
+  if (locationResult.status === 'fulfilled') locationPokemon.value = locationResult.value
+  else suggestionsError.value = 'Could not load suggestions for this location.'
+  suggestionsLoading.value = false
+})
+</script>
+
+<template>
+  <dialog ref="dialog" class="dialog" :aria-labelledby="`${uid}-title`" @close="emit('close')">
+    <form class="form" @submit.prevent="onSave">
+      <h3 :id="`${uid}-title`">{{ initial ? 'Edit' : 'Add' }} encounter — {{ locationName }}</h3>
+
+      <label class="field">
+        <span class="label-strong">Nickname <span class="muted">(shared)</span></span>
+        <input v-model="nickname" name="nickname" maxlength="12" autocomplete="off" />
+      </label>
+
+      <div class="columns">
+        <fieldset v-for="i in PLAYERS" :key="i" class="side" :data-player="i">
+          <legend>{{ settings.displayName(i) }}</legend>
+
+          <div class="field">
+            <label :for="`${uid}-species-${i}`">Pokémon</label>
+            <PokemonCombobox
+              v-model="sides[i].species"
+              :input-id="`${uid}-species-${i}`"
+              :name="`species-${i}`"
+              :suggested="suggestions"
+              :all="allOptions"
+              :loading="suggestionsLoading"
+            />
+          </div>
+
+          <div class="pair">
+            <label class="field level">
+              <span>Level</span>
+              <input
+                v-model.number="sides[i].level"
+                :name="`level-${i}`"
+                type="number"
+                min="1"
+                max="100"
+              />
+            </label>
+            <label class="field">
+              <span>Nature</span>
+              <select v-model="sides[i].nature" :name="`nature-${i}`">
+                <option value="">—</option>
+                <option v-for="n in NATURES" :key="n" :value="n">{{ n }}</option>
+              </select>
+            </label>
+          </div>
+        </fieldset>
+      </div>
+      <p v-if="speciesError" class="error">{{ speciesError }}</p>
+      <p v-else-if="suggestionsError" class="muted">{{ suggestionsError }}</p>
+
+      <fieldset class="status">
+        <legend>Status</legend>
+        <div class="toggle">
+          <label v-for="s in STATUSES" :key="s.value" :class="s.value">
+            <input v-model="status" type="radio" name="status" :value="s.value" />
+            {{ s.label }}
+          </label>
+        </div>
+      </fieldset>
+
+      <fieldset v-if="status === 'caught'" class="status placement">
+        <legend>Where</legend>
+        <div class="toggle">
+          <label v-for="p in PLACEMENTS" :key="p.value" :class="p.value">
+            <input
+              v-model="placement"
+              type="radio"
+              name="placement"
+              :value="p.value"
+              :disabled="p.value === 'party' && !partyHasRoom"
+            />
+            {{ p.label }}
+          </label>
+        </div>
+        <p v-if="!partyHasRoom" class="muted">
+          Party is full ({{ PARTY_LIMIT }}/{{ PARTY_LIMIT }}).
+        </p>
+      </fieldset>
+
+      <p v-if="formError" class="error" role="alert">{{ formError }}</p>
+
+      <div class="actions">
+        <button type="button" @click="emit('close')">Cancel</button>
+        <button type="submit" class="primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+</template>
+
+<style scoped>
+.dialog {
+  width: min(70rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  margin: auto; /* base.css resets margin to 0, which would undo the browser's centering */
+  overflow-y: auto;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-background);
+  color: var(--color-text);
+}
+
+.dialog::backdrop {
+  background: rgb(0 0 0 / 0.5);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1.25rem;
+}
+
+h3 {
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+
+fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+legend {
+  font-weight: 600;
+  margin-bottom: 0.4rem;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  flex: 1;
+  min-width: 0; /* let inputs and selects shrink inside the player columns */
+}
+
+.field span {
+  font-size: 0.85rem;
+  opacity: 0.8;
+}
+
+input:not([type='radio']),
+select {
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-background-soft);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.label-strong {
+  font-weight: 600;
+}
+
+/* Segmented toggle: native radios (for keyboard + screen readers), styled as joined buttons. */
+.toggle {
+  display: flex;
+}
+
+.toggle label {
+  flex: 1;
+  position: relative;
+  padding: 0.45rem 0.75rem;
+  border: 1px solid var(--color-border);
+  background: var(--color-background-soft);
+  text-align: center;
+  cursor: pointer;
+  user-select: none;
+}
+
+.toggle label + label {
+  border-left: 0;
+}
+
+.toggle label:first-child {
+  border-radius: 6px 0 0 6px;
+}
+
+.toggle label:last-child {
+  border-radius: 0 6px 6px 0;
+}
+
+.toggle label:hover {
+  background: var(--color-background-mute);
+}
+
+.toggle input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.toggle label:has(input:checked) {
+  color: #fff;
+  font-weight: 600;
+}
+
+.toggle label.caught:has(input:checked) {
+  background: hsl(150, 60%, 35%);
+}
+
+.toggle label.fainted:has(input:checked) {
+  background: hsl(0, 65%, 48%);
+}
+
+.toggle label.missed:has(input:checked) {
+  background: hsl(0, 0%, 50%);
+}
+
+.toggle label.party:has(input:checked) {
+  background: hsl(150, 60%, 35%);
+}
+
+.toggle label.box:has(input:checked) {
+  background: hsl(210, 25%, 45%);
+}
+
+.toggle label:has(input:disabled) {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.toggle label:has(input:disabled):hover {
+  background: var(--color-background-soft);
+}
+
+.toggle label:has(input:focus-visible) {
+  outline: 2px solid hsla(160, 100%, 37%, 1);
+  outline-offset: 2px;
+  z-index: 1;
+}
+
+.pair {
+  display: flex;
+  gap: 0.75rem;
+}
+
+.pair .level {
+  flex: 0 0 5.5rem;
+}
+
+/* Two player columns; stack on narrow screens. */
+.columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: 1rem;
+}
+
+.side {
+  padding: 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  gap: 0.75rem;
+}
+
+.side legend {
+  padding: 0 0.35rem;
+  margin-bottom: 0;
+}
+
+.label-strong .muted {
+  font-weight: 400;
+}
+
+button {
+  padding: 0.4rem 0.9rem;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-background-soft);
+  color: var(--color-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.primary {
+  background: hsla(160, 100%, 30%, 1);
+  border-color: transparent;
+  color: #fff;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.muted {
+  opacity: 0.6;
+  font-size: 0.9rem;
+}
+
+.error {
+  color: #d33;
+}
+</style>

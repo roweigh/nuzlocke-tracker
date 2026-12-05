@@ -14,6 +14,8 @@ const props = defineProps<{
   size?: number
   /** Don't show the fallback shiny mark (the caller shows its own shiny indicator). */
   hideMark?: boolean
+  /** Dead (fainted) Pokémon are shown in grayscale. */
+  dead?: boolean
 }>()
 
 const shinyMissing = ref(false)
@@ -32,7 +34,7 @@ function onError() {
 </script>
 
 <template>
-  <span class="pokemon-sprite">
+  <span class="pokemon-sprite" :class="{ dead }">
     <img :src="src" alt="" :width="size ?? 96" :height="size ?? 96" @error="onError" />
     <span
       v-if="shiny && shinyMissing && !hideMark"
@@ -62,6 +64,11 @@ img {
   height: 100%;
   object-fit: contain;
   image-rendering: pixelated;
+}
+
+/* Dead (fainted): grayscale sprite; shiny marks keep their colour. */
+.dead img {
+  filter: grayscale(1);
 }
 
 /* Shown when a shiny Pokémon has no shiny sprite (top-left, clear of the dupe-type badge). */

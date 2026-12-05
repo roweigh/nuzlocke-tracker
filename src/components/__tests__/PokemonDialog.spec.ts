@@ -49,14 +49,19 @@ beforeEach(() => {
 
 async function mountDialog(initial: PlayerPokemon | null = null) {
   const wrapper = mount(PokemonDialog, {
-    props: { locationSlug: 'unova-route-19', locationName: 'Route 19', player: 'Sam', initial },
+    props: {
+      locationSlug: 'unova-route-19',
+      locationName: 'Route 19',
+      player: 'Sam',
+      initial,
+    },
   })
   await flushPromises()
   return wrapper
 }
 
 async function pick(wrapper: VueWrapper, label: string) {
-  await wrapper.get('input[role="combobox"]').trigger('focus')
+  await wrapper.get('input[role="combobox"]').trigger('click')
   await wrapper
     .findAll('[role="option"]')
     .find((o) => o.text().includes(label))!
@@ -80,7 +85,7 @@ describe('PokemonDialog', () => {
     expect(box.props('all')).toHaveLength(4)
   })
 
-  it('prefills from the current Pokémon and previews its types', async () => {
+  it('prefills from the current Pokémon, with no sprite or type preview', async () => {
     const wrapper = await mountDialog({
       species: 'frillish',
       speciesId: 592,
@@ -93,9 +98,10 @@ describe('PokemonDialog', () => {
     )
     expect((wrapper.get('input[name="level"]').element as HTMLInputElement).value).toBe('22')
     expect((wrapper.get('select[name="nature"]').element as HTMLSelectElement).value).toBe('Calm')
-    expect(wrapper.findAll('.preview .type').map((t) => t.text())).toEqual(['Water', 'Ghost'])
-    // No sprite preview in this overlay.
-    expect(wrapper.find('.preview img').exists()).toBe(false)
+    expect(wrapper.find('.preview').exists()).toBe(false)
+    expect(wrapper.find('.type').exists()).toBe(false)
+    // The picker stays closed until the user opens it (focus goes to the dialog, not the input).
+    expect(wrapper.get('input[role="combobox"]').attributes('aria-expanded')).toBe('false')
     // Frillish → Jellicent isn't mocked here, so no evolution shortcut.
     expect(wrapper.find('.evolutions').exists()).toBe(false)
   })
@@ -165,6 +171,13 @@ describe('PokemonDialog', () => {
     expect(wrapper.emitted('save')?.[0]).toEqual([
       { species: 'purrloin', speciesId: 509, level: 12, nature: 'Jolly', primaryType: 'dark' },
     ])
+  })
+
+  it('never grays out the picker or evolution chips', async () => {
+    const wrapper = await mountDialog({ species: 'purrloin', speciesId: 509 })
+
+    expect(wrapper.find('.pokemon-sprite.dead').exists()).toBe(false)
+    expect(wrapper.get('.evolution img').classes()).not.toContain('dead')
   })
 
   it('emits close on cancel', async () => {

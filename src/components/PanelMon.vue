@@ -12,6 +12,8 @@ const props = defineProps<{
   /** Display name of the player this side belongs to. */
   player: string
   side: 0 | 1
+  /** Fainted: grayscale sprite. */
+  dead?: boolean
 }>()
 
 defineEmits<{ edit: [] }>()
@@ -28,7 +30,13 @@ const { types, loading } = usePokemonTypes(() => props.pokemon?.speciesId)
     title="Edit Pokémon"
     @click="$emit('edit')"
   >
-    <PokemonSprite v-if="pokemon" :id="pokemon.speciesId" :shiny="pokemon.shiny" hide-mark />
+    <PokemonSprite
+      v-if="pokemon"
+      :id="pokemon.speciesId"
+      :shiny="pokemon.shiny"
+      :dead="dead"
+      hide-mark
+    />
     <span v-else class="no-mon" aria-hidden="true">—</span>
     <span v-if="pokemon?.shiny" class="shiny-star" title="Shiny" role="img" aria-label="Shiny">
       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">

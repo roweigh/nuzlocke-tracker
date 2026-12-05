@@ -23,9 +23,37 @@ const groupNames = (w: ReturnType<typeof mount>, key: string) =>
   w.findAll(`[data-group="${key}"] .label`).map((l) => l.text())
 
 describe('PokemonCombobox', () => {
+  it('floats the list (position: fixed) so it never scrolls its container', async () => {
+    const wrapper = mount(PokemonCombobox, { props: { suggested, all } })
+    await wrapper.get('input').trigger('click')
+
+    expect(wrapper.get('[role="listbox"]').attributes('style')).toContain('position: fixed')
+  })
+
+  it('does not open on focus alone (e.g. when a dialog opens), only on click, ↓ or typing', async () => {
+    const wrapper = mount(PokemonCombobox, { props: { suggested, all } })
+    const input = wrapper.get('input')
+    const expanded = () => input.attributes('aria-expanded')
+
+    await input.trigger('focus')
+    expect(expanded()).toBe('false')
+
+    await input.trigger('click')
+    expect(expanded()).toBe('true')
+    await input.trigger('keydown', { key: 'Escape' })
+    expect(expanded()).toBe('false')
+
+    await input.trigger('keydown', { key: 'ArrowDown' })
+    expect(expanded()).toBe('true')
+    await input.trigger('keydown', { key: 'Escape' })
+
+    await input.setValue('pat')
+    expect(expanded()).toBe('true')
+  })
+
   it('lists location species first, then the rest in dex order without duplicates', async () => {
     const wrapper = mount(PokemonCombobox, { props: { suggested, all } })
-    await wrapper.get('input').trigger('focus')
+    await wrapper.get('input').trigger('click')
 
     expect(groupNames(wrapper, 'found')).toEqual(['Poliwag', 'Patrat', 'Purrloin'])
     expect(groupNames(wrapper, 'all')).toEqual(['Bulbasaur', 'Ivysaur', 'Mr Mime'])
@@ -49,7 +77,7 @@ describe('PokemonCombobox', () => {
 
   it('picks an option on click', async () => {
     const wrapper = mount(PokemonCombobox, { props: { suggested, all } })
-    await wrapper.get('input').trigger('focus')
+    await wrapper.get('input').trigger('click')
     await wrapper.findAll('[role="option"]')[1]!.trigger('mousedown')
 
     expect(wrapper.emitted('update:modelValue')?.slice(-1)[0]).toEqual(['patrat'])
@@ -61,7 +89,7 @@ describe('PokemonCombobox', () => {
     const wrapper = mount(PokemonCombobox, { props: { suggested, all } })
     const input = wrapper.get('input')
 
-    await input.trigger('focus') // opens with the first option active
+    await input.trigger('click') // opens with the first option active
     await input.trigger('keydown', { key: 'ArrowDown' })
     await input.trigger('keydown', { key: 'ArrowDown' })
     await input.trigger('keydown', { key: 'ArrowDown' }) // first of "All Pokémon"
@@ -73,7 +101,7 @@ describe('PokemonCombobox', () => {
   it('closes the list on Escape without letting it reach the dialog', async () => {
     const wrapper = mount(PokemonCombobox, { props: { suggested, all } })
     const input = wrapper.get('input')
-    await input.trigger('focus')
+    await input.trigger('click')
 
     const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
     input.element.dispatchEvent(event)

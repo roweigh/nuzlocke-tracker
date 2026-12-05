@@ -160,10 +160,11 @@ describe('PartyStrip', () => {
       const right = mountStrip(1)
       await flushPromises()
 
-      const expected = 'Duplicate Type: Water\nRoy, Fishy (Frillish)\nSam, Basculin'
       for (const badge of [slot(left, 0).get('.dupe-badge'), slot(right, 1).get('.dupe-badge')]) {
-        expect(badge.attributes('title')).toBe(expected)
-        expect(badge.attributes('aria-label')).toBe(expected)
+        expect(badge.element.tagName).toBe('BUTTON')
+        expect(badge.attributes('aria-label')).toBe('Duplicate type: Water')
+        // No native tooltip (an empty title also hides the slot's own title here).
+        expect(badge.attributes('title')).toBe('')
       }
       // Non-clashing Pokémon have no badge.
       expect(slot(left, 1).find('.dupe-badge').exists()).toBe(false)
@@ -183,6 +184,59 @@ describe('PartyStrip', () => {
       expect(left.find('.dupe-warning').exists()).toBe(false)
       expect(left.find('.slot.duplicate').exists()).toBe(false)
       expect(slot(left, 0).get('.slot').attributes('title')).toBe('Fishy (Frillish)')
+    })
+
+    describe('custom tooltip', () => {
+      /** Each row as "Player Name (Species)", built from its parts. */
+      const rows = (w: ReturnType<typeof mountStrip>) =>
+        w.findAll('.clash-tip .tip-list li').map((li) =>
+          ['.tip-player', 'strong', '.tip-species']
+            .map((sel) => li.find(sel))
+            .filter((el) => el.exists())
+            .map((el) => el.text())
+            .join(' '),
+        )
+
+      it('lists only the other clashing Pokémon, on hover', async () => {
+        typed('a', 1000, ['frillish', 592, 'water'], ['patrat', 504, 'normal'], 'Fishy')
+        typed('b', 2000, ['purrloin', 509, 'dark'], ['basculin', 550, 'water'])
+        const left = mountStrip(0)
+        const right = mountStrip(1)
+        await flushPromises()
+
+        const badge = slot(left, 0).get('.dupe-badge')
+        expect(left.find('.clash-tip').exists()).toBe(false)
+
+        await badge.trigger('mouseenter')
+        const tip = left.get('.clash-tip')
+        expect(tip.attributes('role')).toBe('tooltip')
+        expect(badge.attributes('aria-describedby')).toBe(tip.attributes('id'))
+        expect(tip.attributes('style')).toContain('position: fixed')
+        expect(tip.get('.tip-title').text()).toBe('Duplicate type')
+        expect(tip.get('.type').text()).toBe('Water')
+        // Roy's Fishy isn't listed in its own tooltip.
+        expect(rows(left)).toEqual(['Sam Basculin'])
+
+        await badge.trigger('mouseleave')
+        expect(left.find('.clash-tip').exists()).toBe(false)
+
+        // And Sam's Basculin lists only Roy's Fishy (nickname plus species).
+        const other = slot(right, 1).get('.dupe-badge')
+        await other.trigger('focus')
+        expect(rows(right)).toEqual(['Roy Fishy (Frillish)'])
+        await other.trigger('blur')
+        expect(right.find('.clash-tip').exists()).toBe(false)
+      })
+
+      it('lists every other Pokémon when three share a type', async () => {
+        typed('a', 1000, ['frillish', 592, 'water'], ['basculin', 550, 'water'], 'Fishy')
+        typed('b', 2000, ['purrloin', 509, 'dark'], ['basculin', 550, 'water'])
+        const left = mountStrip(0)
+        await flushPromises()
+
+        await slot(left, 0).get('.dupe-badge').trigger('mouseenter')
+        expect(rows(left)).toEqual(['Sam Fishy (Basculin)', 'Sam Basculin'])
+      })
     })
 
     it('shows no warning when all primary types differ', async () => {

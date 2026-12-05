@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, useId, watch } from 'vue'
 import { spriteUrl } from '@/api/pokeapi'
 import PokemonSprite from './PokemonSprite.vue'
+import { useFixedPopup } from '@/composables/useFixedPopup'
 
 export interface PokemonOption {
   /** Species slug, e.g. `mr-mime`. */
@@ -36,6 +37,10 @@ const input = ref<HTMLInputElement | null>(null)
 const listbox = ref<HTMLUListElement | null>(null)
 const open = ref(false)
 const activeIndex = ref(-1)
+
+// The list floats (position: fixed) below the field, independent of any scrolling parent.
+const field = ref<HTMLElement | null>(null)
+const { style: popupStyle } = useFixedPopup(field, open, () => 'below')
 
 const byName = computed(() => {
   const map = new Map<string, PokemonOption>()
@@ -141,20 +146,31 @@ function onBlur() {
   if (exact) pick(exact)
 }
 
+/**
+ * Scrolls only the listbox so the active option is visible (below the sticky group title).
+ * Not `scrollIntoView`, which would also scroll the dialog around it.
+ */
 async function scrollActiveIntoView() {
   await nextTick()
   const o = activeOption.value
-  if (!o || !listbox.value) return
-  listbox.value.querySelector(`#${CSS.escape(optionId(o.name))}`)?.scrollIntoView?.({
-    block: 'nearest',
-  })
+  const list = listbox.value
+  if (!o || !list) return
+  const el = list.querySelector<HTMLElement>(`#${CSS.escape(optionId(o.name))}`)
+  if (!el) return
+  const listRect = list.getBoundingClientRect()
+  const rect = el.getBoundingClientRect()
+  const titleHeight =
+    el.closest('[role="group"]')?.querySelector<HTMLElement>('.group-title')?.offsetHeight ?? 0
+  const top = rect.top - listRect.top + list.scrollTop
+  if (rect.top < listRect.top + titleHeight) list.scrollTop = top - titleHeight
+  else if (rect.bottom > listRect.bottom) list.scrollTop = top + rect.height - list.clientHeight
 }
 
 defineExpose({ focus: () => input.value?.focus() })
 </script>
 
 <template>
-  <div class="combobox">
+  <div ref="field" class="combobox">
     <input
       :id="inputId"
       ref="input"
@@ -167,7 +183,6 @@ defineExpose({ focus: () => input.value?.focus() })
       :aria-expanded="open"
       :aria-controls="listboxId"
       :aria-activedescendant="open && activeOption ? optionId(activeOption.name) : undefined"
-      @focus="show"
       @click="show"
       @input="onInput"
       @blur="onBlur"
@@ -180,7 +195,14 @@ defineExpose({ focus: () => input.value?.focus() })
       <PokemonSprite :id="selected.id" :shiny="shiny" :size="32" />
     </span>
 
-    <ul v-show="open" :id="listboxId" ref="listbox" class="listbox" role="listbox">
+    <ul
+      v-show="open"
+      :id="listboxId"
+      ref="listbox"
+      class="listbox"
+      role="listbox"
+      :style="popupStyle"
+    >
       <li v-if="loading && !flat.length" class="note">Loading Pokémon…</li>
       <li v-else-if="!flat.length" class="note">No matches</li>
 
@@ -251,16 +273,12 @@ input {
   pointer-events: none;
 }
 
+/* Position and size come from useFixedPopup (position: fixed). */
 .listbox {
-  position: absolute;
-  z-index: 10;
-  top: calc(100% + 0.25rem);
-  left: 0;
-  right: 0;
-  max-height: 16rem;
+  z-index: 1000;
   overflow-y: auto;
   margin: 0;
-  padding: 0.25rem 0;
+  padding: 0 0 0.25rem;
   list-style: none;
   border: 1px solid var(--color-border);
   border-radius: 6px;
@@ -270,13 +288,14 @@ input {
 
 .group-title {
   position: sticky;
-  top: -0.25rem;
+  top: 0;
   padding: 0.3rem 0.75rem;
   font-size: 0.75rem;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  opacity: 0.75;
+  /* Muted text without opacity, so the sticky background stays solid. */
+  color: color-mix(in srgb, var(--color-text) 75%, transparent);
   background: var(--color-background);
 }
 

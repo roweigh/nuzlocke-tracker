@@ -72,7 +72,7 @@ async function mountDialog(props: Partial<InstanceType<typeof EncounterDialog>['
 /** Picks a species in player `i`'s combobox by clicking its option. */
 async function pickSpecies(wrapper: VueWrapper, i: 0 | 1, label: string) {
   const column = wrapper.get(`[data-player="${i}"]`)
-  await column.get('input[role="combobox"]').trigger('focus')
+  await column.get('input[role="combobox"]').trigger('click')
   await column
     .findAll('[role="option"]')
     .find((o) => o.text().includes(label))!
@@ -182,6 +182,22 @@ describe('EncounterDialog', () => {
         ],
       },
     ])
+  })
+
+  it('keeps the picker sprites in colour even when Fainted', async () => {
+    const wrapper = await mountDialog()
+    await pickSpecies(wrapper, 0, 'Patrat')
+    await wrapper.get('input[value="fainted"]').setValue()
+
+    expect(wrapper.find('.selected-sprite .pokemon-sprite').exists()).toBe(true)
+    expect(wrapper.find('.selected-sprite .pokemon-sprite.dead').exists()).toBe(false)
+  })
+
+  it('does not open a picker when the dialog opens', async () => {
+    const wrapper = await mountDialog()
+    for (const box of wrapper.findAll('input[role="combobox"]')) {
+      expect(box.attributes('aria-expanded')).toBe('false')
+    }
   })
 
   it('marks a side as shiny', async () => {

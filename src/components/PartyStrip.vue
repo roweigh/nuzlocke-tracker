@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { formatSlug } from '@/api/pokeapi'
 import { PARTY_LIMIT, useEncountersStore } from '@/stores/encounters'
 import { useSettingsStore } from '@/stores/settings'
-import PartySlot from './PartySlot.vue'
+import PartySlot, { type Clash } from './PartySlot.vue'
 
 const props = defineProps<{
   /** 0 = left strip (player 1), 1 = right strip (player 2). */
@@ -16,19 +16,23 @@ const settings = useSettingsStore()
 const name = computed(() => settings.displayName(props.player))
 
 /**
- * Dupe-type clash for a Pokémon: its primary type plus one line per party Pokémon sharing it,
- * "Player, Nickname (Species)" or "Player, Species".
+ * Dupe-type clash for this player's Pokémon in the pair at `ownSlug`: its primary type and the
+ * *other* party Pokémon sharing it (the Pokémon itself is left out). Null if there's no clash.
  */
-function clashFor(primaryType: string | undefined) {
+function clashFor(primaryType: string | undefined, ownSlug: string | undefined): Clash | null {
   const entries = primaryType ? store.partyTypeDuplicates.get(primaryType) : undefined
   if (!primaryType || !entries) return null
-  const lines = entries.map(({ slug, player }) => {
-    const e = store.get(slug)
-    const species = formatSlug(e?.players[player]?.species ?? '')
-    const who = settings.displayName(player)
-    return e?.nickname ? `${who}, ${e.nickname} (${species})` : `${who}, ${species}`
-  })
-  return { type: primaryType, lines }
+  const others = entries
+    .filter(({ slug, player }) => !(slug === ownSlug && player === props.player))
+    .map(({ slug, player }) => {
+      const e = store.get(slug)
+      return {
+        player: settings.displayName(player),
+        nickname: e?.nickname,
+        species: formatSlug(e?.players[player]?.species ?? ''),
+      }
+    })
+  return others.length ? { type: primaryType, others } : null
 }
 
 /** Exactly PARTY_LIMIT slots; slot i holds this player's Pokémon from the i-th party pair. */
@@ -40,7 +44,7 @@ const slots = computed(() =>
       key: member?.slug ?? `empty-${i}`,
       pokemon,
       nickname: member?.encounter.nickname,
-      clash: clashFor(pokemon?.primaryType),
+      clash: clashFor(pokemon?.primaryType, member?.slug),
     }
   }),
 )
@@ -59,7 +63,12 @@ const slots = computed(() =>
     </header>
     <ol class="slots">
       <li v-for="s in slots" :key="s.key">
-        <PartySlot :pokemon="s.pokemon" :nickname="s.nickname" :clash="s.clash" />
+        <PartySlot
+          :pokemon="s.pokemon"
+          :nickname="s.nickname"
+          :clash="s.clash"
+          :tip-side="player === 0 ? 'right' : 'left'"
+        />
       </li>
     </ol>
   </aside>

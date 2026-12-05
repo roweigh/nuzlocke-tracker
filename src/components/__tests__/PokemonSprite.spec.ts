@@ -40,3 +40,13 @@ describe('PokemonSprite hideMark', () => {
     expect(wrapper.find('.shiny-mark').exists()).toBe(false)
   })
 })
+
+describe('PokemonSprite dead', () => {
+  it('is grayscale (dead class) only when dead', async () => {
+    const wrapper = mount(PokemonSprite, { props: { id: 504 } })
+    expect(wrapper.get('.pokemon-sprite').classes()).not.toContain('dead')
+
+    await wrapper.setProps({ dead: true })
+    expect(wrapper.get('.pokemon-sprite').classes()).toContain('dead')
+  })
+})

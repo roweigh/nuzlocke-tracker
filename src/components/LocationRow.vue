@@ -9,7 +9,7 @@ import {
   type PlayerPokemon,
 } from '@/stores/encounters'
 import { useSettingsStore } from '@/stores/settings'
-import { mdiBox, mdiDelete, mdiPokeball, mdiSkullCrossbones } from '@mdi/js'
+import { mdiDelete, mdiPackageVariant, mdiPokeball, mdiSkullCrossbones } from '@mdi/js'
 import EncounterDialog from './EncounterDialog.vue'
 import PanelMon from './PanelMon.vue'
 import PokemonDialog from './PokemonDialog.vue'
@@ -26,6 +26,8 @@ const store = useEncountersStore()
 const settings = useSettingsStore()
 const encounter = computed(() => store.get(props.slug))
 const placement = computed(() => placementOf(encounter.value))
+/** A fainted pair is dead: both sprites are shown in grayscale. */
+const dead = computed(() => encounter.value?.status === 'fainted')
 /** Why this pair can't move to the party (full), or null. */
 const partyBlock = computed(() => store.partyBlockReason(props.slug))
 /** A pair with a blank side (only possible when Missed) can't be killed or caught. */
@@ -38,9 +40,15 @@ const currentOutcome = computed<Outcome | undefined>(() =>
 
 const OUTCOMES: { outcome: Outcome; label: string; icon: string }[] = [
   { outcome: 'fainted', label: 'Kill', icon: mdiSkullCrossbones },
-  { outcome: 'box', label: 'Add to box', icon: mdiBox },
+  { outcome: 'box', label: 'Add to box', icon: mdiPackageVariant },
   { outcome: 'party', label: 'Add to party', icon: mdiPokeball },
 ]
+
+/**
+ * Box and Party are mutually exclusive: only the one that would move the pair is shown (a pair
+ * in the party shows Box, a boxed pair shows Party). Not caught (fainted/missed) shows both.
+ */
+const visibleOutcomes = computed(() => OUTCOMES.filter((o) => o.outcome !== placement.value))
 
 function outcomeDisabled(outcome: Outcome) {
   if (incomplete.value) return true
@@ -117,47 +125,51 @@ function onSavePokemon(pokemon: PlayerPokemon) {
 
 <template>
   <div class="row" :class="{ open: encounter && expanded }">
-    <!-- [location] [sprites] · [expand | add] -->
+    <!-- [ · ] [location, centred] [sprites · expand | add] -->
     <div class="header" :class="{ clickable: encounter }" @click="onHeaderClick">
+      <span class="side-left" aria-hidden="true" />
       <span class="name">{{ name }}</span>
-      <span v-if="encounter" class="sprites">
-        <template v-for="(p, i) in encounter.players" :key="i">
-          <span v-if="p" class="mini-sprite"
-            ><PokemonSprite :id="p.speciesId" :shiny="p.shiny" :size="32"
-          /></span>
-          <span v-else class="no-sprite" aria-hidden="true">—</span>
-        </template>
-      </span>
-      <span class="spacer" />
+      <span class="side-right">
+        <span v-if="encounter" class="sprites">
+          <template v-for="(p, i) in encounter.players" :key="i">
+            <span v-if="p" class="mini-sprite"
+              ><PokemonSprite :id="p.speciesId" :shiny="p.shiny" :dead="dead" :size="32"
+            /></span>
+            <span v-else class="no-sprite" aria-hidden="true">—</span>
+          </template>
+        </span>
+        <span class="spacer" />
 
-      <button
-        v-if="encounter"
-        type="button"
-        class="toggle"
-        :aria-expanded="expanded"
-        :aria-controls="panelId"
-        :aria-label="expanded ? 'Hide details' : 'Show details'"
-        @click="expanded = !expanded"
-      >
-        <span class="chevron" aria-hidden="true">›</span>
-      </button>
-      <!-- No encounter yet: not expandable, just an add button -->
-      <button
-        v-else
-        type="button"
-        class="add"
-        :aria-label="`Add encounter at ${name}`"
-        title="Add encounter"
-        @click="dialogOpen = true"
-      >
-        +
-      </button>
+        <button
+          v-if="encounter"
+          type="button"
+          class="toggle"
+          :aria-expanded="expanded"
+          :aria-controls="panelId"
+          :aria-label="expanded ? 'Hide details' : 'Show details'"
+          @click="expanded = !expanded"
+        >
+          <span class="chevron" aria-hidden="true">›</span>
+        </button>
+        <!-- No encounter yet: not expandable, just an add button -->
+        <button
+          v-else
+          type="button"
+          class="add"
+          :aria-label="`Add encounter at ${name}`"
+          title="Add encounter"
+          @click="dialogOpen = true"
+        >
+          +
+        </button>
+      </span>
     </div>
 
     <div v-if="encounter && expanded" :id="panelId" class="panel">
       <!-- [P1 sprite] [P1 info] · [shared: nickname] · [P2 info] [P2 sprite] -->
       <div class="pair-layout">
         <PanelMon
+          :dead="dead"
           :pokemon="encounter.players[0]"
           :player="settings.displayName(0)"
           :side="0"
@@ -194,7 +206,7 @@ function onSavePokemon(pokemon: PlayerPokemon) {
           <!-- Quick actions: kill / box / party / clear -->
           <span class="quick-actions">
             <button
-              v-for="o in OUTCOMES"
+              v-for="o in visibleOutcomes"
               :key="o.outcome"
               type="button"
               class="qa"
@@ -224,6 +236,7 @@ function onSavePokemon(pokemon: PlayerPokemon) {
         </div>
 
         <PanelMon
+          :dead="dead"
           :pokemon="encounter.players[1]"
           :player="settings.displayName(1)"
           :side="1"
@@ -262,7 +275,9 @@ function onSavePokemon(pokemon: PlayerPokemon) {
 }
 
 .header {
-  display: flex;
+  display: grid;
+  /* Equal side columns keep the name centred whatever the sprites' width. */
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
   gap: 0.75rem;
   width: 100%;
@@ -296,6 +311,15 @@ button:focus-visible {
 
 .name {
   font-weight: 500;
+  text-align: center;
+}
+
+/* Sprites sit right after the name; the expand/add button is pushed to the far edge. */
+.side-right {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
 }
 
 .spacer {

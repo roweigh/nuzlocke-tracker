@@ -12,7 +12,6 @@ import { usePokemonTypes } from '@/composables/usePokemonTypes'
 import { NATURES } from '@/data/natures'
 import type { PlayerPokemon } from '@/stores/encounters'
 import PokemonCombobox from './PokemonCombobox.vue'
-import TypeChips from './TypeChips.vue'
 
 /**
  * Overlay for editing one player's Pokémon in a soul-link pair (species, level, nature, shiny),
@@ -130,10 +129,6 @@ onMounted(() => {
     <form class="form" @submit.prevent="onSave">
       <h3 :id="`${uid}-title`">{{ player }}'s Pokémon — {{ locationName }}</h3>
 
-      <div v-if="types.length" class="preview">
-        <TypeChips :types />
-      </div>
-
       <div class="field">
         <label :for="`${uid}-species`">Pokémon</label>
         <PokemonCombobox
@@ -223,11 +218,6 @@ onMounted(() => {
 h3 {
   font-size: 1.1rem;
   font-weight: 600;
-}
-
-.preview {
-  display: flex;
-  justify-content: center;
 }
 
 .shiny-toggle {

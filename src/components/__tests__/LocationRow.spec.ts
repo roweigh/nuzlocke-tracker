@@ -6,6 +6,7 @@ import EncounterDialog from '../EncounterDialog.vue'
 import PokemonDialog from '../PokemonDialog.vue'
 import { PARTY_LIMIT, useEncountersStore } from '@/stores/encounters'
 import { useSettingsStore } from '@/stores/settings'
+import { mdiPackageVariant } from '@mdi/js'
 
 const TYPES: Record<number, { name: string; id: number }[]> = {
   504: [{ name: 'normal', id: 1 }],
@@ -72,8 +73,9 @@ describe('LocationRow without an encounter', () => {
 
     expect(useEncountersStore().get('unova-route-19')?.players[1]?.species).toBe('purrloin')
     expect(wrapper.findComponent(EncounterDialog).exists()).toBe(false)
-    // Caught with no placement counts as boxed.
-    expect(wrapper.get('.qa.box').attributes('aria-pressed')).toBe('true')
+    // Caught with no placement counts as boxed: only "Add to party" is offered.
+    expect(wrapper.find('.qa.box').exists()).toBe(false)
+    expect(wrapper.find('.qa.party').exists()).toBe(true)
   })
 })
 
@@ -88,14 +90,27 @@ describe('LocationRow quick actions', () => {
   })
   const pressed = (w: ReturnType<typeof mountRow>) =>
     w.findAll('.qa[aria-pressed="true"]').map((b) => b.attributes('aria-label'))
+  const labels = (w: ReturnType<typeof mountRow>) =>
+    w.findAll('.quick-actions button').map((b) => b.attributes('aria-label'))
 
   it('puts [kill][box][party][clear] under the nickname, not in the header', async () => {
     useEncountersStore().save('unova-route-19', caughtPair('box'))
     const wrapper = mountRow()
     const header = wrapper.get('.header')
 
-    // Header: [name] [sprites] · [toggle]
+    // Header: [ · ] [name, centred] [sprites · toggle]
+    expect([...header.element.children].map((el) => el.className.split(' ')[0])).toEqual([
+      'side-left',
+      'name',
+      'side-right',
+    ])
     expect(header.get('.name').text()).toBe('Route 19')
+    const right = header.get('.side-right')
+    expect([...right.element.children].map((el) => el.className.split(' ')[0])).toEqual([
+      'sprites',
+      'spacer',
+      'toggle',
+    ])
     expect(header.findAll('.sprites img')).toHaveLength(2)
     expect(header.find('.quick-actions').exists()).toBe(false)
     expect(header.findAll('button').map((b) => b.classes()[0])).toEqual(['toggle'])
@@ -105,16 +120,15 @@ describe('LocationRow quick actions', () => {
       'nickname',
       'quick-actions',
     ])
+    // Boxed: Box and Party are mutually exclusive, so only "Add to party" is shown.
     const buttons = shared.findAll('.quick-actions button')
     expect(buttons.map((b) => b.attributes('aria-label'))).toEqual([
       'Kill',
-      'Add to box',
       'Add to party',
       'Clear encounter',
     ])
     expect(buttons.map((b) => b.attributes('title'))).toEqual([
       'Kill',
-      'Add to box',
       'Add to party',
       'Clear encounter',
     ])
@@ -122,7 +136,7 @@ describe('LocationRow quick actions', () => {
     expect(header.get('button.toggle').attributes('aria-expanded')).toBe('true')
     // No more status / placement badges or summary text in the header.
     expect(header.find('.badge').exists()).toBe(false)
-    expect(pressed(wrapper)).toEqual(['Add to box'])
+    expect(pressed(wrapper)).toEqual([])
 
     // Collapsing the row hides them.
     await header.get('button.toggle').trigger('click')
@@ -134,21 +148,45 @@ describe('LocationRow quick actions', () => {
     store.save('unova-route-19', caughtPair('box'))
     const wrapper = mountRow()
 
+    expect(labels(wrapper)).toEqual(['Kill', 'Add to party', 'Clear encounter'])
     await wrapper.get('.qa.party').trigger('click')
     expect(store.get('unova-route-19')).toMatchObject({ status: 'caught', placement: 'party' })
     expect(store.get('unova-route-19')?.partySince).toBeDefined()
-    expect(pressed(wrapper)).toEqual(['Add to party'])
+    // In the party: only "Add to box" is offered.
+    expect(labels(wrapper)).toEqual(['Kill', 'Add to box', 'Clear encounter'])
 
     await wrapper.get('.qa.fainted').trigger('click')
     expect(store.get('unova-route-19')?.status).toBe('fainted')
     expect(store.get('unova-route-19')?.placement).toBeUndefined()
     expect(store.partyCount).toBe(0)
+    // Dead: both revive options, with Kill pressed.
+    expect(labels(wrapper)).toEqual(['Kill', 'Add to box', 'Add to party', 'Clear encounter'])
     expect(pressed(wrapper)).toEqual(['Kill'])
 
     // Revive into the box.
     await wrapper.get('.qa.box').trigger('click')
     expect(store.get('unova-route-19')).toMatchObject({ status: 'caught', placement: 'box' })
-    expect(pressed(wrapper)).toEqual(['Add to box'])
+    expect(labels(wrapper)).toEqual(['Kill', 'Add to party', 'Clear encounter'])
+    expect(pressed(wrapper)).toEqual([])
+  })
+
+  it('grays out both sprites, everywhere in the row, while the pair is dead', async () => {
+    useEncountersStore().save('unova-route-19', caughtPair('box'))
+    const wrapper = mountRow()
+    const deadFlags = () =>
+      wrapper.findAll('.pokemon-sprite').map((s) => s.classes().includes('dead'))
+
+    expect(deadFlags()).toEqual([false, false, false, false]) // 2 header + 2 panel
+
+    await wrapper.get('.qa.fainted').trigger('click')
+    expect(deadFlags()).toEqual([true, true, true, true])
+
+    // Reviving restores the colour.
+    await wrapper.get('.qa.box').trigger('click')
+    expect(deadFlags()).toEqual([false, false, false, false])
+    await wrapper.get('.qa.fainted').trigger('click')
+    await wrapper.get('.qa.party').trigger('click')
+    expect(deadFlags()).toEqual([false, false, false, false])
   })
 
   it('disables Add to party when the party is full', () => {
@@ -162,14 +200,21 @@ describe('LocationRow quick actions', () => {
     expect(party.attributes('title')).toBe('Party is full (6/6)')
   })
 
-  it('keeps Add to party enabled for a pair already in a full party', () => {
+  it('offers only Add to box for a pair already in a full party', () => {
     const store = useEncountersStore()
     for (let i = 0; i < PARTY_LIMIT - 1; i++) store.save(`slot-${i}`, caughtPair('party'))
     store.save('unova-route-19', caughtPair('party'))
     const wrapper = mountRow()
 
-    expect(wrapper.get('.qa.party').attributes('disabled')).toBeUndefined()
-    expect(wrapper.get('.qa.party').attributes('title')).toBe('Add to party')
+    expect(wrapper.find('.qa.party').exists()).toBe(false)
+    expect(wrapper.get('.qa.box').attributes('disabled')).toBeUndefined()
+  })
+
+  it('uses the package-variant icon for Add to box', () => {
+    useEncountersStore().save('unova-route-19', caughtPair('party'))
+    const wrapper = mountRow()
+
+    expect(wrapper.get('.qa.box svg path').attributes('d')).toBe(mdiPackageVariant)
   })
 
   it('disables the state buttons for a pair with a blank side', () => {

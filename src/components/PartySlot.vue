@@ -1,33 +1,39 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, useId } from 'vue'
 import { formatSlug } from '@/api/pokeapi'
+import { useFixedPopup } from '@/composables/useFixedPopup'
 import { usePokemonTypes } from '@/composables/usePokemonTypes'
 import type { PlayerPokemon } from '@/stores/encounters'
 import PokemonSprite from './PokemonSprite.vue'
 import TypeChips from './TypeChips.vue'
 import { mdiAlert, mdiPokeball } from '@mdi/js'
 
+/** A dupe-type clash: the shared primary type and the *other* party Pokémon that have it. */
+export interface Clash {
+  type: string
+  others: { player: string; nickname?: string; species: string }[]
+}
+
 const props = defineProps<{
   pokemon: PlayerPokemon | null
   /** The pair's shared nickname. */
   nickname?: string
-  /**
-   * Set when this Pokémon breaks the dupe-type clause: the shared primary type and one line per
-   * party Pokémon with it ("Player, Nickname (Species)").
-   */
-  clash?: { type: string; lines: string[] } | null
+  /** Set when this Pokémon breaks the dupe-type clause. */
+  clash?: Clash | null
+  /** Which side of the badge the clash tooltip opens on (towards the page content). */
+  tipSide?: 'left' | 'right'
 }>()
 
 const tooltip = computed(() =>
   props.nickname ? `${props.nickname} (${species.value})` : species.value,
 )
 
-/** Badge tooltip, e.g. "Duplicate Type: Water\nRoy, Fishy (Basculin)\nSam, Basculin". */
-const clashText = computed(() =>
-  props.clash
-    ? [`Duplicate Type: ${formatSlug(props.clash.type)}`, ...props.clash.lines].join('\n')
-    : '',
-)
+// --- Dupe-type tooltip (custom, floating beside the badge) ------------------------------------
+const tipId = useId()
+const badge = ref<HTMLElement | null>(null)
+const showTip = ref(false)
+const { style: tipStyle } = useFixedPopup(badge, showTip, () => props.tipSide ?? 'right')
+const clashTypes = computed(() => (props.clash ? [{ name: props.clash.type, id: 0 }] : []))
 
 const species = computed(() => (props.pokemon ? formatSlug(props.pokemon.species) : ''))
 /** Nickname if set, otherwise the species (shown once). */
@@ -39,11 +45,43 @@ const { types } = usePokemonTypes(() => props.pokemon?.speciesId)
 
 <template>
   <div v-if="pokemon" class="slot filled" :title="tooltip">
-    <span v-if="clash" class="dupe-badge" role="img" :aria-label="clashText" :title="clashText">
+    <button
+      v-if="clash"
+      ref="badge"
+      type="button"
+      class="dupe-badge"
+      title=""
+      :aria-label="`Duplicate type: ${formatSlug(clash.type)}`"
+      :aria-describedby="showTip ? tipId : undefined"
+      @mouseenter="showTip = true"
+      @mouseleave="showTip = false"
+      @focus="showTip = true"
+      @blur="showTip = false"
+      @keydown.esc="showTip = false"
+    >
       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
         <path :d="mdiAlert" fill="currentColor" />
       </svg>
-    </span>
+    </button>
+    <div v-if="clash && showTip" :id="tipId" role="tooltip" class="clash-tip" :style="tipStyle">
+      <div class="tip-head">
+        <svg class="tip-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path :d="mdiAlert" fill="currentColor" />
+        </svg>
+        <span class="tip-title">Duplicate type</span>
+        <TypeChips :types="clashTypes" />
+      </div>
+      <p class="tip-sub">Also in the party:</p>
+      <ul class="tip-list">
+        <li v-for="(o, i) in clash.others" :key="i">
+          <span class="tip-player">{{ o.player }}</span>
+          <span class="tip-mon">
+            <strong>{{ o.nickname || o.species }}</strong>
+            <span v-if="o.nickname" class="tip-species">({{ o.species }})</span>
+          </span>
+        </li>
+      </ul>
+    </div>
     <div class="sprite">
       <PokemonSprite class="sprite-fill" :id="pokemon.speciesId" :shiny="pokemon.shiny" />
     </div>
@@ -85,9 +123,83 @@ const { types } = usePokemonTypes(() => props.pokemon?.speciesId)
   right: 0.25rem;
   width: 1.25rem;
   height: 1.25rem;
+  padding: 0;
+  border: 0;
+  background: none;
   color: hsl(38, 95%, 50%);
   filter: drop-shadow(0 0 1px rgb(0 0 0 / 0.8));
   cursor: help;
+}
+
+.dupe-badge:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 1px;
+  border-radius: 3px;
+}
+
+/* Custom tooltip card; position comes from useFixedPopup (fixed, beside the badge). */
+.clash-tip {
+  z-index: 1000;
+  width: max-content;
+  max-width: 16rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-background);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+  color: var(--color-text);
+  font-size: 0.85rem;
+  line-height: 1.35;
+  text-align: left;
+  pointer-events: none;
+}
+
+.tip-head {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding-bottom: 0.4rem;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.tip-icon {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  color: hsl(38, 95%, 50%);
+}
+
+.tip-title {
+  font-weight: 700;
+}
+
+.tip-sub {
+  margin: 0.4rem 0 0.25rem;
+  font-size: 0.75rem;
+  opacity: 0.7;
+}
+
+.tip-list {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.2rem 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tip-list li {
+  display: contents;
+}
+
+.tip-player {
+  font-size: 0.8rem;
+  opacity: 0.65;
+}
+
+.tip-species {
+  margin-left: 0.25rem;
+  opacity: 0.65;
 }
 
 .dupe-badge svg {

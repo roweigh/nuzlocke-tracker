@@ -72,9 +72,7 @@ describe('PartyStrip', () => {
   it('shows the player name (small, no count) and six slots', () => {
     const wrapper = mountStrip(0)
 
-    expect(wrapper.get('aside').attributes('aria-label')).toBe("Roy's party")
     expect(wrapper.get('.strip-name').text()).toBe('Roy')
-    expect(wrapper.get('.strip-name').attributes('aria-hidden')).toBe('true')
     // No trainer backdrop.
     expect(wrapper.find('.backdrop').exists()).toBe(false)
     expect(wrapper.find('aside img').exists()).toBe(false)

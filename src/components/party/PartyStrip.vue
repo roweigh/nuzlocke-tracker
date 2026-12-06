@@ -1,22 +1,38 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { formatSlug } from '@/api/pokeapi'
+
 import { PARTY_LIMIT, useEncountersStore } from '@/stores/encounters'
 import { useSettingsStore } from '@/stores/settings'
 import { useShareStore } from '@/stores/share'
+
 import BoxPickerDialog from './BoxPickerDialog.vue'
 import PartySlot, { type Clash } from './PartySlot.vue'
 
-const props = defineProps<{
-  /** 0 = left strip (player 1), 1 = right strip (player 2). */
-  player: 0 | 1
-}>()
-
-const store = useEncountersStore()
 const settings = useSettingsStore()
+const store = useEncountersStore()
 const share = useShareStore()
 
+const props = defineProps<{ player: 0 | 1 }>() // 0 = left strip (player 1), 1 = right strip (player 2).
+const addPartyDialog = ref(false)
+
 const name = computed(() => settings.displayName(props.player))
+const position = computed(() => (props.player === 0 ? 'left' : 'right'))
+const readonly = computed(() => share.guest)
+
+/** Exactly PARTY_LIMIT slots; slot i holds this player's Pokémon from the i-th party pair. */
+const slots = computed(() =>
+  Array.from({ length: PARTY_LIMIT }, (_, i) => {
+    const member = store.partyMembers[i]
+    const pokemon = member?.encounter.players[props.player] ?? null
+    return {
+      key: member?.slug ?? `empty-${i}`,
+      pokemon,
+      nickname: member?.encounter.nickname,
+      clash: clashFor(pokemon?.primaryType, member?.slug),
+    }
+  }),
+)
 
 /**
  * Dupe-type clash for this player's Pokémon in the pair at `ownSlug`: its primary type and the
@@ -40,43 +56,30 @@ function clashFor(primaryType: string | undefined, ownSlug: string | undefined):
 }
 
 // --- Clicking slots: a Pokémon goes to the box; an empty slot opens the box to pick from ----
-const pickerOpen = ref(false)
-
 function onActivate(slug: string, filled: boolean) {
-  if (share.guest) return
+  if (readonly.value) return
+
   if (filled) store.setPlacement(slug, 'box')
-  else pickerOpen.value = true
+  else addPartyDialog.value = true
 }
 
 function onAdd(slugs: string[]) {
   store.addToParty(slugs)
-  pickerOpen.value = false
+  addPartyDialog.value = false
 }
-
-/** Exactly PARTY_LIMIT slots; slot i holds this player's Pokémon from the i-th party pair. */
-const slots = computed(() =>
-  Array.from({ length: PARTY_LIMIT }, (_, i) => {
-    const member = store.partyMembers[i]
-    const pokemon = member?.encounter.players[props.player] ?? null
-    return {
-      key: member?.slug ?? `empty-${i}`,
-      pokemon,
-      nickname: member?.encounter.nickname,
-      clash: clashFor(pokemon?.primaryType, member?.slug),
-    }
-  }),
-)
 </script>
 
 <template>
-  <aside
-    class="party-strip"
-    :class="player === 0 ? 'left' : 'right'"
-    :data-player="player"
-    :aria-label="`${name}'s party`"
-  >
-    <!-- Small name label (the aside's label names the strip for screen readers). -->
-    <div class="strip-name" aria-hidden="true">{{ name }}</div>
+  <BoxPickerDialog
+    v-if="addPartyDialog"
+    :player="player"
+    @add="onAdd"
+    @close="addPartyDialog = false"
+  />
+
+  <aside :class="`flex-col party-strip ${position}`">
+    <div class="strip-name">{{ name }}</div>
+
     <ol class="slots">
       <li v-for="s in slots" :key="s.key">
         <PartySlot
@@ -84,20 +87,16 @@ const slots = computed(() =>
           :nickname="s.nickname"
           :clash="s.clash"
           :tip-side="player === 0 ? 'right' : 'left'"
-          :readonly="share.guest"
+          :readonly="readonly"
           @activate="onActivate(s.key, !!s.pokemon)"
         />
       </li>
     </ol>
-
-    <BoxPickerDialog v-if="pickerOpen" :player="player" @add="onAdd" @close="pickerOpen = false" />
   </aside>
 </template>
 
 <style scoped>
 .party-strip {
-  display: flex;
-  flex-direction: column;
   gap: 0.5rem;
   background: var(--color-background);
 }

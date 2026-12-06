@@ -300,18 +300,6 @@ onMounted(() => {
 <style scoped>
 .dialog {
   width: min(70rem, calc(100vw - 2rem));
-  max-height: calc(100dvh - 2rem);
-  margin: auto; /* base.css resets margin to 0, which would undo the browser's centering */
-  overflow-y: auto;
-  padding: 0;
-  border: 1px solid var(--color-border);
-  border-radius: 10px;
-  background: var(--color-background);
-  color: var(--color-text);
-}
-
-.dialog::backdrop {
-  background: rgb(0 0 0 / 0.5);
 }
 
 .form {
@@ -493,26 +481,5 @@ button {
   color: var(--color-text);
   font: inherit;
   cursor: pointer;
-}
-
-.primary {
-  background: hsla(160, 100%, 30%, 1);
-  border-color: transparent;
-  color: #fff;
-}
-
-.actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 0.5rem;
-}
-
-.muted {
-  opacity: 0.6;
-  font-size: 0.9rem;
-}
-
-.error {
-  color: #d33;
 }
 </style>

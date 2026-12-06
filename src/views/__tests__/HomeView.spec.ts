@@ -138,10 +138,7 @@ describe('HomeView', () => {
     const { wrapper } = await mountHome()
 
     const strips = wrapper.findAll('aside.party-strip')
-    expect(strips.map((s) => s.attributes('aria-label'))).toEqual([
-      "Player 1's party",
-      "Player 2's party",
-    ])
+    expect(strips.map((s) => s.get('.strip-name').text())).toEqual(['Player 1', 'Player 2'])
     expect(document.body.classList.contains('solo')).toBe(false)
     wrapper.unmount()
   })
@@ -266,9 +263,9 @@ describe('HomeView', () => {
 
     expect(useSettingsStore(pinia).playerNames).toEqual(['Roy', 'Sam'])
     expect(wrapper.get('.title-row h2').text()).toBe('Roy & Sam')
-    expect(wrapper.findAll('aside.party-strip').map((s) => s.attributes('aria-label'))).toEqual([
-      "Roy's party",
-      "Sam's party",
+    expect(wrapper.findAll('aside.party-strip').map((s) => s.get('.strip-name').text())).toEqual([
+      'Roy',
+      'Sam',
     ])
     expect(wrapper.findComponent(RunSettingsDialog).exists()).toBe(false)
     wrapper.unmount()

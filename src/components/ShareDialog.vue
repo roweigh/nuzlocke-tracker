@@ -200,18 +200,6 @@ onUnmounted(() => clearTimeout(copiedTimer))
 <style scoped>
 .dialog {
   width: min(30rem, calc(100vw - 2rem));
-  max-height: calc(100dvh - 2rem);
-  margin: auto; /* base.css resets margin to 0, which would undo the browser's centering */
-  overflow-y: auto;
-  padding: 0;
-  border: 1px solid var(--color-border);
-  border-radius: 10px;
-  background: var(--color-background);
-  color: var(--color-text);
-}
-
-.dialog::backdrop {
-  background: rgb(0 0 0 / 0.5);
 }
 
 .body {
@@ -234,10 +222,6 @@ h3 {
 
 .note {
   opacity: 0.8;
-}
-
-.error {
-  color: #d33;
 }
 
 .link-row {
@@ -300,12 +284,6 @@ button:disabled {
   cursor: progress;
 }
 
-.primary {
-  border-color: transparent;
-  background: hsla(160, 100%, 30%, 1);
-  color: #fff;
-}
-
 .sign-in {
   display: inline-flex;
   align-items: center;
@@ -355,10 +333,5 @@ button:disabled {
 .leave {
   border-color: hsl(0, 65%, 48%);
   color: hsl(0, 65%, 48%);
-}
-
-.actions {
-  display: flex;
-  justify-content: flex-end;
 }
 </style>

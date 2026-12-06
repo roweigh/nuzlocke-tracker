@@ -124,19 +124,6 @@ onMounted(() => dialog.value?.showModal())
   --icon-scale: 1.5;
   /* Size of the selected-pair circle relative to the icons (1 = 2rem at icon scale 1). */
   --circle-scale: 1;
-  width: min(28rem, calc(100vw - 2rem));
-  max-height: calc(100dvh - 2rem);
-  margin: auto; /* base.css resets margin to 0, which would undo the browser's centering */
-  overflow-y: auto;
-  padding: 0;
-  border: 1px solid var(--color-border);
-  border-radius: 10px;
-  background: var(--color-background);
-  color: var(--color-text);
-}
-
-.dialog::backdrop {
-  background: rgb(0 0 0 / 0.5);
 }
 
 .body {
@@ -249,10 +236,7 @@ h3 {
 }
 
 .actions {
-  display: flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: 0.5rem;
 }
 
 .count {

@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed, ref, useId } from 'vue'
+import { mdiAlert, mdiPokeball } from '@mdi/js'
+
 import { formatSlug } from '@/api/pokeapi'
 import { useFixedPopup } from '@/composables/useFixedPopup'
 import { usePokemonTypes } from '@/composables/usePokemonTypes'
 import type { PlayerPokemon } from '@/stores/encounters'
-import PokemonSprite from './PokemonSprite.vue'
-import TypeChips from './TypeChips.vue'
-import { mdiAlert, mdiPokeball } from '@mdi/js'
+
+import PokemonSprite from '../PokemonSprite.vue'
+import TypeChips from '../TypeChips.vue'
 
 /** A dupe-type clash: the shared primary type and the *other* party Pokémon that have it. */
 export interface Clash {
@@ -71,6 +73,7 @@ const { types } = usePokemonTypes(() => props.pokemon?.speciesId)
         <path :d="mdiAlert" fill="currentColor" />
       </svg>
     </button>
+
     <div v-if="clash && showTip" :id="tipId" role="tooltip" class="clash-tip" :style="tipStyle">
       <div class="tip-head">
         <svg class="tip-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -90,6 +93,7 @@ const { types } = usePokemonTypes(() => props.pokemon?.speciesId)
         </li>
       </ul>
     </div>
+
     <div
       class="sprite"
       :class="{ clickable: !readonly }"
@@ -102,11 +106,13 @@ const { types } = usePokemonTypes(() => props.pokemon?.speciesId)
     >
       <PokemonSprite class="sprite-fill" :id="pokemon.speciesId" :shiny="pokemon.shiny" />
     </div>
+
     <div class="info">
       <span class="name">{{ name }}</span>
       <TypeChips v-if="types.length" class="slot-types" :types :clash-type="clash?.type" />
     </div>
   </div>
+
   <div v-else class="slot empty">
     <div
       class="sprite"

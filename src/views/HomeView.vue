@@ -17,7 +17,7 @@ import { TYPE_COLORS } from '@/data/typeColors'
 import AttemptTabs from '@/components/AttemptTabs.vue'
 import LevelCapRow from '@/components/LevelCapRow.vue'
 import LocationRow from '@/components/LocationRow.vue'
-import PartyStrip from '@/components/PartyStrip.vue'
+import PartyStrip from '@/components/party/PartyStrip.vue'
 import RunSettingsDialog from '@/components/RunSettingsDialog.vue'
 import RunStatsDialog from '@/components/RunStatsDialog.vue'
 import ShareDialog from '@/components/ShareDialog.vue'
@@ -454,10 +454,6 @@ button {
   background: var(--color-background-soft);
   color: var(--color-text);
   cursor: pointer;
-}
-
-.error {
-  color: #d33;
 }
 
 .rows {

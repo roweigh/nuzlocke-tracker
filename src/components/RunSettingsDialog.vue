@@ -96,18 +96,6 @@ onMounted(() => dialog.value?.showModal())
 <style scoped>
 .dialog {
   width: min(26rem, calc(100vw - 2rem));
-  max-height: calc(100dvh - 2rem);
-  margin: auto; /* base.css resets margin to 0, which would undo the browser's centering */
-  overflow-y: auto;
-  padding: 0;
-  border: 1px solid var(--color-border);
-  border-radius: 10px;
-  background: var(--color-background);
-  color: var(--color-text);
-}
-
-.dialog::backdrop {
-  background: rgb(0 0 0 / 0.5);
 }
 
 .form {
@@ -216,12 +204,6 @@ input:not([type='checkbox']) {
   outline-offset: 2px;
 }
 
-.actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 0.5rem;
-}
-
 button {
   padding: 0.4rem 0.9rem;
   border: 1px solid var(--color-border);
@@ -230,16 +212,5 @@ button {
   color: var(--color-text);
   font: inherit;
   cursor: pointer;
-}
-
-.primary {
-  border-color: transparent;
-  background: hsla(160, 100%, 30%, 1);
-  color: #fff;
-}
-
-.primary:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
 }
 </style>

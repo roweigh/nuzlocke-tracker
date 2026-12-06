@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { trainerSpriteUrl, type LevelCap } from '@/data/progression/b2w2LevelCaps'
 import { useProgressStore } from '@/stores/progress'
 import { useSettingsStore } from '@/stores/settings'
+import { useShareStore } from '@/stores/share'
 import TeamMon from './TeamMon.vue'
 import TypeChips from './TypeChips.vue'
 
@@ -14,6 +15,12 @@ const props = defineProps<{ cap: LevelCap }>()
 
 const progress = useProgressStore()
 const settings = useSettingsStore()
+/** Guests (viewing a shared run signed out) can't mark bosses beaten. */
+const share = useShareStore()
+
+function toggle() {
+  if (!share.guest) progress.toggle(props.cap.id)
+}
 
 const beaten = computed(() => progress.isBeaten(props.cap.id))
 const isNext = computed(() => progress.nextCap?.id === props.cap.id)
@@ -32,22 +39,22 @@ const spriteFailed = ref(false)
 const ariaLabel = computed(
   () =>
     `${props.cap.name}, ${props.cap.place}, level cap ${props.cap.level}. ` +
-    (beaten.value ? 'Beaten' : 'Mark as beaten'),
+    (beaten.value ? 'Beaten' : share.guest ? 'Not beaten yet' : 'Mark as beaten'),
 )
 </script>
 
 <template>
   <div
     class="cap-row"
-    :class="{ beaten, next: isNext }"
     :data-cap="cap.id"
-    role="button"
-    tabindex="0"
-    :aria-pressed="beaten"
+    :class="{ beaten, next: isNext, readonly: share.guest }"
+    :role="share.guest ? undefined : 'button'"
+    :tabindex="share.guest ? undefined : 0"
+    :aria-pressed="share.guest ? undefined : beaten"
     :aria-label="ariaLabel"
-    @click="progress.toggle(cap.id)"
-    @keydown.enter.prevent="progress.toggle(cap.id)"
-    @keydown.space.prevent="progress.toggle(cap.id)"
+    @click="toggle"
+    @keydown.enter.prevent="toggle"
+    @keydown.space.prevent="toggle"
   >
     <span class="trainer">
       <img
@@ -64,7 +71,8 @@ const ariaLabel = computed(
     <span class="info">
       <span class="line">
         <span class="name">{{ cap.name }}</span>
-        <TypeChips class="specialty" :types="specialty" />
+        <!-- Randomized runs: the leader's Pokémon aren't their usual type. -->
+        <TypeChips v-if="!settings.randomized" class="specialty" :types="specialty" />
       </span>
       <span class="place">{{ cap.place }}</span>
     </span>
@@ -98,6 +106,10 @@ const ariaLabel = computed(
   color: var(--color-text);
   cursor: pointer;
   user-select: none;
+}
+
+.cap-row.readonly {
+  cursor: default;
 }
 
 .cap-row:hover {

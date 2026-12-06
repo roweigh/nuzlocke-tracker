@@ -1,9 +1,32 @@
-import { beforeEach, describe, expect, it } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia, type Pinia } from 'pinia'
 import TeamSuggestDialog from '../TeamSuggestDialog.vue'
 import { useEncountersStore, type Encounter } from '@/stores/encounters'
 import { useSettingsStore } from '@/stores/settings'
+
+/** Full Gen V types by species id (only the primary type is saved on encounters). */
+const FULL_TYPES: Record<number, string[]> = {
+  4: ['fire'],
+  7: ['water'],
+  1: ['grass', 'poison'],
+  10: ['bug'],
+  37: ['fire'],
+  74: ['rock', 'ground'],
+}
+vi.mock('@/api/pokeapi', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/api/pokeapi')>()
+  return {
+    ...actual,
+    getPokemonTypes: vi
+      .fn<typeof actual.getPokemonTypes>()
+      .mockImplementation((id) =>
+        FULL_TYPES[id]
+          ? Promise.resolve(FULL_TYPES[id].map((name, i) => ({ name, id: i })))
+          : Promise.reject(new Error('offline')),
+      ),
+  }
+})
 
 let pinia: Pinia
 
@@ -80,6 +103,45 @@ describe('TeamSuggestDialog', () => {
     // a+b (the current party) first despite b+c's higher level.
     expect(teams.map((t) => t.get('.kept').text())).toEqual(['Keeps 2 of 2', 'Keeps 1 of 2'])
     expect(teams[0]!.get('.current').text()).toBe('Current party')
+  })
+
+  it('switches the ranking from the dialog, and remembers it with the run', async () => {
+    save('a', ['charmander', 4, 'fire', 5], ['squirtle', 7, 'water', 5], 'party')
+    save('b', ['bulbasaur', 1, 'grass', 5], ['caterpie', 10, 'bug', 5])
+    const wrapper = mountDialog()
+    const radio = (v: string) =>
+      wrapper.get(`input[name="team-ranking"][value="${v}"]`).element as HTMLInputElement
+    expect(radio('level').checked).toBe(true)
+    expect(wrapper.get('.summary').text()).toContain('ranked by highest level')
+
+    await wrapper.get('input[name="team-ranking"][value="closest"]').setValue()
+    expect(useSettingsStore().teamRanking).toBe('closest')
+    expect(wrapper.get('.summary').text()).toContain('ranked by closest to party')
+  })
+
+  it('ranks by defensive coverage once the full types load', async () => {
+    save('a', ['charmander', 4, 'fire', 50], ['squirtle', 7, 'water', 50])
+    save('b', ['bulbasaur', 1, 'grass', 5], ['caterpie', 10, 'bug', 5])
+    save('c', ['vulpix', 37, 'fire', 5], ['geodude', 74, 'rock', 5]) // clashes with a (fire)
+    const wrapper = mountDialog()
+
+    await wrapper.get('input[name="team-ranking"][value="coverage"]').setValue()
+    await flushPromises()
+
+    expect(wrapper.get('.summary').text()).toContain('ranked by defensive coverage')
+    const coverage = wrapper.findAll('li.team .coverage').map((c) => c.text())
+    expect(coverage).toHaveLength(2)
+    expect(coverage.every((c) => /^Resists \d+ · \d+\/17$/.test(c))).toBe(true)
+    // b + c (Rock/Ground covers a lot) beats a + b despite a's much higher level.
+    expect(wrapper.findAll('li.team .level').map((l) => l.text())).toEqual(['Σ Lv 20', 'Σ Lv 110'])
+  })
+
+  it('says when some types could not be loaded', async () => {
+    save('a', ['missingno', 999, 'normal', 5], ['squirtle', 7, 'water', 5])
+    useSettingsStore().teamRanking = 'coverage'
+    const wrapper = mountDialog()
+    await flushPromises()
+    expect(wrapper.get('.note').text()).toContain("Types for 1 Pokémon couldn't be loaded")
   })
 
   it('counts single Pokémon when not a soul link', () => {

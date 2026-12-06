@@ -1,4 +1,3 @@
-import { initializeApp } from 'firebase/app'
 import {
   deleteField,
   doc,
@@ -8,19 +7,24 @@ import {
   runTransaction,
   serverTimestamp,
   setDoc,
+  updateDoc,
 } from 'firebase/firestore'
-import { firebaseConfig } from './config'
+import { getFirebaseApp } from './firebaseApp'
 import type { Remote } from './remote'
 import { checkConflicts, DELETE } from './snapshot'
 
 /** Shared runs as Firestore documents: `runs/{shareId}`. */
 export function createFirestoreRemote(): Remote {
-  const db = getFirestore(initializeApp(firebaseConfig))
+  const db = getFirestore(getFirebaseApp())
   const ref = (id: string) => doc(db, 'runs', id)
 
   return {
     async create(id, data) {
       await setDoc(ref(id), { ...data, updatedAt: serverTimestamp() })
+    },
+
+    async join(id, uid, name) {
+      await updateDoc(ref(id), new FieldPath('members', uid), name)
     },
 
     subscribe(id, onData, onError) {

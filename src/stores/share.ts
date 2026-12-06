@@ -26,7 +26,9 @@ import {
   type SharedState,
   type Stores,
 } from '@/sync/snapshot'
+import type { User } from '@/sync/auth'
 import { useAttemptsStore } from './attempts'
+import { useAuthStore } from './auth'
 import { useEncountersStore } from './encounters'
 import { useProgressStore } from './progress'
 import { useSettingsStore } from './settings'
@@ -88,6 +90,23 @@ function setRunParam(id: string | null) {
 }
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
+const code = (e: unknown) => (e as { code?: unknown } | null)?.code
+
+/** A member of a shared run. */
+export interface Member {
+  uid: string
+  name: string
+}
+
+/** The run's members, from its `members` field ({ uid: name }). */
+function parseMembers(data: unknown): Member[] {
+  const raw = (data as { members?: unknown } | null)?.members
+  if (!raw || typeof raw !== 'object') return []
+  return Object.entries(raw)
+    .filter((e): e is [string, string] => typeof e[1] === 'string')
+    .map(([uid, name]) => ({ uid, name }))
+    .sort((a, b) => a.name.localeCompare(b.name))
+}
 
 /** An edited group waiting to be saved, with what the server had when the edit began. */
 interface Dirty {
@@ -120,6 +139,19 @@ export const useShareStore = defineStore('share', () => {
   const unsaved = ref(0)
   /** Edits that were refused because someone else changed the same thing first. */
   const conflicts = ref<string[]>([])
+  /** Who's in the shared run. */
+  const members = ref<Member[]>([])
+  /** Sharing or joining is waiting for Google sign-in. */
+  const needsSignIn = ref(false)
+  /** A run's link opened while signed out: it can be viewed as a guest instead. */
+  const pendingRunId = ref<string | null>(null)
+
+  const auth = useAuthStore()
+  /** What to do once signed in (the share/join that asked for it). */
+  let pending: (() => Promise<void>) | null = null
+
+  /** Viewing a shared run signed out: read-only (only signed-in members can edit). */
+  const guest = computed(() => !!shareId.value && !auth.user)
 
   const link = computed(() => {
     if (!shareId.value) return null
@@ -177,14 +209,19 @@ export const useShareStore = defineStore('share', () => {
   }
 
   function onSnapshot(data: unknown) {
+    members.value = parseMembers(data)
     if (!isCurrentDoc(data)) {
       // An older run: rewrite it in the current format once; the next snapshot opens it.
       const upgraded = upgradeDoc(data)
       const id = shareId.value
-      if (upgraded && remote && id && upgrading !== id) {
+      if (upgraded && id && upgrading === id) return // already rewriting: wait for it
+      if (upgraded && remote && id) {
         upgrading = id
         status.value = 'connecting'
-        remote.create(id, upgraded).catch((e: unknown) => {
+        // Keep who's in the run: the rewrite replaces the whole document.
+        const { owner, members: m } = data as { owner?: unknown; members?: unknown }
+        const access = { ...(owner ? { owner } : {}), ...(m ? { members: m } : {}) }
+        remote.create(id, { ...upgraded, ...access }).catch((e: unknown) => {
           reset()
           fail(`Couldn't upgrade the shared run: ${message(e)}`)
         })
@@ -231,13 +268,20 @@ export const useShareStore = defineStore('share', () => {
         reset()
         onMissing()
       },
-      (e) => fail(`Lost connection to the shared run: ${e.message}`),
+      (e) =>
+        fail(
+          code(e) === 'permission-denied'
+            ? "You don't have access to this shared run."
+            : `Lost connection to the shared run: ${e.message}`,
+        ),
     )
   }
 
   /** Marks what changed locally since the server's version, then saves it. */
   function onLocalChange() {
     if (!known || !shareId.value) return
+    // Guests can't save: put back the shared run's data.
+    if (guest.value) return show(localLeaves())
     const local = localLeaves()
     for (const group of changedGroups(known, local)) {
       const key = pathKey(group)
@@ -329,12 +373,18 @@ export const useShareStore = defineStore('share', () => {
   /** Uploads this tracker as a new shared run and connects to it. */
   async function start(): Promise<void> {
     if (!syncConfigured) return fail("Sharing isn't set up on this site.")
+    const user = await signedIn(start)
+    if (!user) return
     const id = randomShareId()
     status.value = 'connecting'
     error.value = null
     try {
       remote = await getRemote()
-      await remote.create(id, toDoc(capture(stores)))
+      await remote.create(id, {
+        ...toDoc(capture(stores)),
+        owner: user.uid,
+        members: { [user.uid]: user.name },
+      })
     } catch (e) {
       return fail(`Couldn't create the share link: ${message(e)}`)
     }
@@ -359,6 +409,44 @@ export const useShareStore = defineStore('share', () => {
     }
     if (shareId.value === id) return resume()
 
+    const user = await signedIn(() => join(id))
+    if (!user) {
+      pendingRunId.value = id
+      return fail('Sign in with Google to edit this shared run, or view it as a guest.')
+    }
+    // Become a member (the link is the invitation); only members can edit a run.
+    status.value = 'connecting'
+    error.value = null
+    try {
+      remote = await getRemote()
+      await remote.join(id, user.uid, user.name)
+    } catch (e) {
+      setRunParam(null)
+      const denied = code(e) === 'permission-denied' || code(e) === 'not-found'
+      return fail(
+        denied
+          ? "This shared run doesn't exist, or you can't join it."
+          : `Couldn't join the shared run: ${message(e)}`,
+      )
+    }
+
+    await enter(id)
+  }
+
+  /** Views the run whose link was opened signed out, read-only. */
+  async function viewAsGuest(): Promise<void> {
+    const id = pendingRunId.value
+    if (!id) return
+    pending = null
+    needsSignIn.value = false
+    pendingRunId.value = null
+    error.value = null
+    status.value = 'connecting'
+    await enter(id)
+  }
+
+  /** Opens a shared run on this device, setting this browser's own data aside. */
+  async function enter(id: string): Promise<void> {
     // Keep our own data (not another shared run's) to restore on leaving.
     let backedUp = false
     if (!shareId.value && !hasBackup.value) {
@@ -388,6 +476,9 @@ export const useShareStore = defineStore('share', () => {
     if (!id) return
     if (!syncConfigured) return fail("Sharing isn't set up on this site.")
     setRunParam(id)
+    await auth.init()
+    // Signed out: carry on as a guest (read-only).
+    if (auth.user) await becomeMember(id, auth.user)
     await connect(id, () => {
       setShareId(null)
       setRunParam(null)
@@ -406,6 +497,10 @@ export const useShareStore = defineStore('share', () => {
     status.value = 'off'
     error.value = null
     conflicts.value = []
+    members.value = []
+    needsSignIn.value = false
+    pendingRunId.value = null
+    pending = null
     const backup = storageGet(BACKUP_KEY)
     if (backup !== null) {
       try {
@@ -417,6 +512,64 @@ export const useShareStore = defineStore('share', () => {
       hasBackup.value = false
     }
   }
+
+  /**
+   * The signed-in user. If nobody is, asks for sign-in (`needsSignIn`) and runs `next` once someone
+   * signs in.
+   */
+  async function signedIn(next: () => Promise<void>): Promise<User | null> {
+    await auth.init()
+    if (auth.user) {
+      needsSignIn.value = false
+      pending = null
+      return auth.user
+    }
+    pending = next
+    needsSignIn.value = true
+    return null
+  }
+
+  /**
+   * Adds the signed-in user to the run's members, so they can edit. Already a member: no change.
+   * A run from before sign-in existed: this claims it.
+   */
+  async function becomeMember(id: string, user: User) {
+    try {
+      remote ??= await getRemote()
+      await remote.join(id, user.uid, user.name)
+    } catch (e) {
+      if (shareId.value === id) error.value = `Couldn't join the shared run: ${message(e)}`
+    }
+  }
+
+  /** Signed out mid-run: unsaved edits can't be saved any more; show the run's data. */
+  function dropUnsaved() {
+    dirty.clear()
+    unsaved.value = 0
+    clearTimeout(retryTimer)
+    retryTimer = undefined
+    retryDelay = RETRY_MIN_MS
+    if (known) show(localLeaves())
+  }
+
+  watch(
+    () => auth.user?.uid ?? null,
+    (uid, before) => {
+      if (uid && pending) {
+        const next = pending
+        pending = null
+        needsSignIn.value = false
+        pendingRunId.value = null
+        void next()
+      } else if (uid && !before && shareId.value && auth.user) {
+        // A guest signed in: join, and editing unlocks.
+        void becomeMember(shareId.value, auth.user)
+      } else if (!uid && before && shareId.value) {
+        // Signed out: keep watching the run as a guest.
+        dropUnsaved()
+      }
+    },
+  )
 
   function dismissConflicts() {
     conflicts.value = []
@@ -441,6 +594,11 @@ export const useShareStore = defineStore('share', () => {
     hasBackup,
     unsaved,
     conflicts,
+    members,
+    needsSignIn,
+    pendingRunId,
+    guest,
+    viewAsGuest,
     link,
     start,
     join,

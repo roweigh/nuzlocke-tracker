@@ -1,4 +1,5 @@
 import type { Encounter } from '@/stores/encounters'
+import { bitCount, defenseMasks, typesIn, type TypeName } from './typeChart'
 
 export interface Candidate {
   slug: string
@@ -12,7 +13,19 @@ export interface SuggestedTeam {
   totalLevel: number
   /** How many of its pairs are already in the party. */
   kept: number
+  /** Defensive coverage, one entry per active player (only when ranking by coverage). */
+  coverage?: Coverage
 }
+
+/** Per active player: how many attacking types the team resists, and the ones it doesn't cover. */
+export interface Coverage {
+  /** Attacking types at least one team member resists (½× or less, immunities included). */
+  resisted: number[]
+  /** Attacking types some member is weak to and none resists. */
+  uncovered: TypeName[][]
+}
+
+export type TeamRank = 'level' | 'closest' | 'coverage'
 
 export interface TeamSuggestions {
   /** Pairs per team (6, or fewer when 6 can't satisfy the clause). 0 = no candidates. */
@@ -36,11 +49,19 @@ interface Options {
   maxCount?: number
   /**
    * 'level': highest total level first. 'closest': keeps the most current party members first
-   * (fewest swaps), then level; with an empty party that's the same as 'level'.
+   * (fewest swaps), then level; with an empty party that's the same as 'level'. 'coverage': resists
+   * the most attacking types first, then fewest uncovered weaknesses, then level.
    */
-  rank?: 'level' | 'closest'
+  rank?: TeamRank
   /** The current party's slugs (for 'closest'). */
   party?: string[]
+  /** A Pokémon's full types (for 'coverage'); unknown types count as resisting nothing. */
+  typesOf?: (speciesId: number) => string[] | undefined
+}
+
+interface Masks {
+  resists: number
+  weak: number
 }
 
 interface Prepared {
@@ -50,6 +71,8 @@ interface Prepared {
   level: number
   /** Already in the party. */
   inParty: boolean
+  /** Defensive masks of each active player's Pokémon (for 'coverage'). */
+  masks: Masks[]
 }
 
 /**
@@ -65,6 +88,7 @@ export function suggestTeams(candidates: Candidate[], options: Options): TeamSug
     maxCount = 200_000,
     rank = 'level',
     party = [],
+    typesOf,
   } = options
   const inParty = new Set(party)
 
@@ -77,23 +101,38 @@ export function suggestTeams(candidates: Candidate[], options: Options): TeamSug
     const types = mons.map((p) => p!.primaryType).filter((t): t is string => !!t)
     if (new Set(types).size !== types.length) continue
     const level = mons.reduce((sum, p) => sum + (p!.level ?? 0), 0)
-    pool.push({ slug, types, level, inParty: inParty.has(slug) })
+    const masks =
+      rank === 'coverage' ? mons.map((p) => defenseMasks(typesOf?.(p!.speciesId) ?? [])) : []
+    pool.push({ slug, types, level, inParty: inParty.has(slug), masks })
   }
   // Best candidates first, so the best teams turn up early even if counting is capped: party
-  // members first when ranking by closeness, then strongest (ties: slug order, for stability).
+  // members first when ranking by closeness, the most resistances first when ranking by coverage,
+  // then strongest (ties: slug order, for stability).
+  const resistCount = (p: Prepared) => p.masks.reduce((n, m) => n + bitCount(m.resists), 0)
   pool.sort(
     (a, b) =>
       (rank === 'closest' ? Number(b.inParty) - Number(a.inParty) : 0) ||
+      (rank === 'coverage' ? resistCount(b) - resistCount(a) : 0) ||
       b.level - a.level ||
       a.slug.localeCompare(b.slug),
   )
 
+  const sum = (xs: number[]) => xs.reduce((n, x) => n + x, 0)
+  const resisted = (t: SuggestedTeam) => sum(t.coverage?.resisted ?? [])
+  const uncovered = (t: SuggestedTeam) => sum((t.coverage?.uncovered ?? []).map((u) => u.length))
+
   /** True if team `a` ranks above team `b`. */
-  const better = (a: SuggestedTeam, b: SuggestedTeam) =>
-    rank === 'closest' && a.kept !== b.kept ? a.kept > b.kept : a.totalLevel > b.totalLevel
+  const better = (a: SuggestedTeam, b: SuggestedTeam) => {
+    if (rank === 'closest' && a.kept !== b.kept) return a.kept > b.kept
+    if (rank === 'coverage') {
+      if (resisted(a) !== resisted(b)) return resisted(a) > resisted(b)
+      if (uncovered(a) !== uncovered(b)) return uncovered(a) < uncovered(b)
+    }
+    return a.totalLevel > b.totalLevel
+  }
 
   for (let size = Math.min(partySize, pool.length); size > 0; size--) {
-    const result = search(pool, size, limit, maxCount, better)
+    const result = search(pool, size, limit, maxCount, better, rank === 'coverage')
     if (result.count > 0) return { size, ...result }
   }
   return { size: 0, count: 0, capped: false, teams: [] }
@@ -105,6 +144,7 @@ function search(
   limit: number,
   maxCount: number,
   better: (a: SuggestedTeam, b: SuggestedTeam) => boolean,
+  withCoverage: boolean,
 ) {
   let count = 0
   let capped = false
@@ -119,6 +159,7 @@ function search(
       totalLevel: chosen.reduce((sum, c) => sum + c.level, 0),
       kept: chosen.filter((c) => c.inParty).length,
     }
+    if (withCoverage) team.coverage = coverageOf(chosen)
     // Keep the best `limit` teams (ties keep discovery order).
     const at = top.findIndex((t) => better(team, t))
     if (at >= 0) top.splice(at, 0, team)
@@ -148,4 +189,21 @@ function search(
 
   walk(0)
   return { count, capped, teams: top }
+}
+
+/** Each active player's defensive coverage for a team. */
+function coverageOf(team: Prepared[]): Coverage {
+  const players = team[0]?.masks.length ?? 0
+  const coverage: Coverage = { resisted: [], uncovered: [] }
+  for (let i = 0; i < players; i++) {
+    let resists = 0
+    let weak = 0
+    for (const c of team) {
+      resists |= c.masks[i]!.resists
+      weak |= c.masks[i]!.weak
+    }
+    coverage.resisted.push(bitCount(resists))
+    coverage.uncovered.push(typesIn(weak & ~resists))
+  }
+  return coverage
 }

@@ -22,10 +22,15 @@ const props = defineProps<{
   clash?: Clash | null
   /** Which side of the badge the clash tooltip opens on (towards the page content). */
   tipSide?: 'left' | 'right'
+  /** Viewing only (a guest): the slot can't be clicked. */
+  readonly?: boolean
 }>()
 
 /** Clicking the sprite: a filled slot moves its pair to the box; an empty one opens the box. */
 const emit = defineEmits<{ activate: [] }>()
+const activate = () => {
+  if (!props.readonly) emit('activate')
+}
 
 const tooltip = computed(() =>
   props.nickname ? `${props.nickname} (${species.value})` : species.value,
@@ -86,13 +91,14 @@ const { types } = usePokemonTypes(() => props.pokemon?.speciesId)
       </ul>
     </div>
     <div
-      class="sprite clickable"
-      role="button"
-      tabindex="0"
-      :aria-label="`Move ${name} to the box`"
-      @click="emit('activate')"
-      @keydown.enter.prevent="emit('activate')"
-      @keydown.space.prevent="emit('activate')"
+      class="sprite"
+      :class="{ clickable: !readonly }"
+      :role="readonly ? undefined : 'button'"
+      :tabindex="readonly ? undefined : 0"
+      :aria-label="readonly ? undefined : `Move ${name} to the box`"
+      @click="activate"
+      @keydown.enter.prevent="activate"
+      @keydown.space.prevent="activate"
     >
       <PokemonSprite class="sprite-fill" :id="pokemon.speciesId" :shiny="pokemon.shiny" />
     </div>
@@ -103,14 +109,15 @@ const { types } = usePokemonTypes(() => props.pokemon?.speciesId)
   </div>
   <div v-else class="slot empty">
     <div
-      class="sprite clickable"
-      role="button"
-      tabindex="0"
-      aria-label="Add a Pokémon from the box"
-      title="Add from the box"
-      @click="emit('activate')"
-      @keydown.enter.prevent="emit('activate')"
-      @keydown.space.prevent="emit('activate')"
+      class="sprite"
+      :class="{ clickable: !readonly }"
+      :role="readonly ? undefined : 'button'"
+      :tabindex="readonly ? undefined : 0"
+      :aria-label="readonly ? undefined : 'Add a Pokémon from the box'"
+      :title="readonly ? undefined : 'Add from the box'"
+      @click="activate"
+      @keydown.enter.prevent="activate"
+      @keydown.space.prevent="activate"
     >
       <svg class="pokeball" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
         <path :d="mdiPokeball" fill="currentColor" />

@@ -9,6 +9,7 @@ import {
   type PlayerPokemon,
 } from '@/stores/encounters'
 import { useSettingsStore } from '@/stores/settings'
+import { useShareStore } from '@/stores/share'
 import { mdiDelete, mdiPackageVariant, mdiPokeball, mdiSkull } from '@mdi/js'
 import EncounterDialog from './EncounterDialog.vue'
 import PanelMon from './PanelMon.vue'
@@ -26,6 +27,8 @@ const props = defineProps<{
 
 const store = useEncountersStore()
 const settings = useSettingsStore()
+/** Guests (viewing a shared run signed out) can look, but not log or change anything. */
+const share = useShareStore()
 const encounter = computed(() => store.get(props.slug))
 const placement = computed(() => placementOf(encounter.value))
 /** A fainted pair is dead: both sprites are shown in grayscale. */
@@ -203,7 +206,7 @@ function onSavePokemon(pokemon: PlayerPokemon) {
         </button>
         <!-- No encounter yet: not expandable, just an add button -->
         <button
-          v-else
+          v-else-if="!share.guest"
           type="button"
           class="add"
           :aria-label="`Add encounter at ${name}`"
@@ -224,6 +227,7 @@ function onSavePokemon(pokemon: PlayerPokemon) {
           :culprit="encounter.faintedBy === 0"
           :player="settings.displayName(0)"
           :side="0"
+          :readonly="share.guest"
           @edit="editingSide = 0"
         />
 
@@ -242,6 +246,13 @@ function onSavePokemon(pokemon: PlayerPokemon) {
             @keydown.esc.prevent.stop="cancelNickname"
             @blur="commitNickname"
           />
+          <span
+            v-else-if="share.guest"
+            class="nickname readonly"
+            :class="{ placeholder: !encounter.nickname }"
+          >
+            {{ encounter.nickname || speciesText }}
+          </span>
           <button
             v-else
             type="button"
@@ -255,7 +266,7 @@ function onSavePokemon(pokemon: PlayerPokemon) {
           </button>
 
           <!-- Quick actions: kill / box / party / clear -->
-          <span class="quick-actions">
+          <span v-if="!share.guest" class="quick-actions">
             <button
               v-for="o in visibleOutcomes"
               :key="o.outcome"
@@ -293,6 +304,7 @@ function onSavePokemon(pokemon: PlayerPokemon) {
           :culprit="encounter.faintedBy === 1"
           :player="settings.displayName(1)"
           :side="1"
+          :readonly="share.guest"
           @edit="editingSide = 1"
         />
       </div>
@@ -558,7 +570,11 @@ button:focus-visible {
   cursor: text;
 }
 
-.nickname:hover,
+.nickname.readonly {
+  cursor: default;
+}
+
+.nickname:not(.readonly):hover,
 .nickname:focus-visible {
   border-bottom-color: currentColor;
 }

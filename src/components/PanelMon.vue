@@ -16,6 +16,8 @@ const props = defineProps<{
   dead?: boolean
   /** Soul link: this is the one that actually fainted (skull badge). */
   culprit?: boolean
+  /** Viewing only (a guest): the sprite isn't an edit button. */
+  readonly?: boolean
 }>()
 
 defineEmits<{ edit: [] }>()
@@ -24,13 +26,14 @@ const { types, loading } = usePokemonTypes(() => props.pokemon?.speciesId)
 </script>
 
 <template>
-  <button
-    type="button"
+  <component
+    :is="readonly ? 'div' : 'button'"
+    :type="readonly ? undefined : 'button'"
     class="mon-sprite"
-    :class="`side-${side}`"
-    :aria-label="`Edit ${player}'s Pokémon`"
-    title="Edit Pokémon"
-    @click="$emit('edit')"
+    :class="[`side-${side}`, { readonly }]"
+    :aria-label="readonly ? undefined : `Edit ${player}'s Pokémon`"
+    :title="readonly ? undefined : 'Edit Pokémon'"
+    @click="readonly || $emit('edit')"
   >
     <PokemonSprite
       v-if="pokemon"
@@ -56,7 +59,7 @@ const { types, loading } = usePokemonTypes(() => props.pokemon?.speciesId)
         <path :d="mdiStarFourPoints" fill="currentColor" />
       </svg>
     </span>
-  </button>
+  </component>
 
   <div class="mon-info" :class="`side-${side}`" :data-player="side">
     <span class="species" :class="{ placeholder: !pokemon }">
@@ -139,9 +142,13 @@ const { types, loading } = usePokemonTypes(() => props.pokemon?.speciesId)
   height: 100%;
 }
 
-.mon-sprite:hover {
+.mon-sprite:not(.readonly):hover {
   border-color: var(--color-border);
   background: var(--color-background-mute);
+}
+
+.mon-sprite.readonly {
+  cursor: default;
 }
 
 .mon-sprite:focus-visible {

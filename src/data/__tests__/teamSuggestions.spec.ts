@@ -135,6 +135,94 @@ describe('suggestTeams', () => {
     })
   })
 
+  describe('defensive coverage', () => {
+    /** A solo candidate whose Pokémon has these full types (looked up by species id). */
+    const FULL: Record<number, string[]> = {}
+    let nextId = 100
+    const mon = (slug: string, types: string[], level = 10): Candidate => {
+      const id = nextId++
+      FULL[id] = types
+      return {
+        slug,
+        encounter: {
+          status: 'caught',
+          players: [{ species: slug, speciesId: id, primaryType: types[0], level }, null],
+        },
+      }
+    }
+    const typesOf = (id: number) => FULL[id]
+    const COVER = { ...SOLO, rank: 'coverage' as const, typesOf, partySize: 2 }
+
+    it('ranks teams resisting more attacking types first, whatever their level', () => {
+      const pool = [
+        mon('steel', ['steel', 'flying'], 5), // resists lots (immune to Poison and Ground)
+        mon('normal', ['normal'], 90), // resists nothing (immune to Ghost only)
+        mon('water', ['water'], 10),
+      ]
+      const result = suggestTeams(pool, COVER)
+
+      expect(result.teams.map((t) => [...t.slugs].sort().join('+'))).toEqual([
+        'steel+water',
+        'normal+steel',
+        'normal+water',
+      ])
+      const [best, , worst] = result.teams
+      expect(best!.coverage!.resisted[0]).toBeGreaterThan(worst!.coverage!.resisted[0]!)
+    })
+
+    it('orders by most resisted, then fewest uncovered weaknesses', () => {
+      const pool = ['grass', 'fire', 'ground', 'water', 'electric', 'bug', 'rock'].map((t) =>
+        mon(t, [t]),
+      )
+      const teams = suggestTeams(pool, { ...COVER, partySize: 3, limit: 50 }).teams
+      const score = (t: (typeof teams)[number]) => ({
+        resisted: t.coverage!.resisted[0]!,
+        uncovered: t.coverage!.uncovered[0]!.length,
+      })
+      for (let k = 1; k < teams.length; k++) {
+        const [a, b] = [score(teams[k - 1]!), score(teams[k]!)]
+        expect(a.resisted).toBeGreaterThanOrEqual(b.resisted)
+        expect(a.resisted > b.resisted || a.uncovered <= b.uncovered).toBe(true)
+      }
+      // Fire + Grass: Flying and Poison hit Grass, and nothing on the team resists them.
+      const fg = suggestTeams([pool[0]!, pool[1]!], COVER).teams[0]!
+      expect(fg.coverage!.uncovered[0]).toEqual(expect.arrayContaining(['flying', 'poison']))
+    })
+
+    it("scores each soul-link player's side and adds them up", () => {
+      const pair2 = (slug: string, a: string[], b: string[]): Candidate => {
+        const [x, y] = [nextId++, nextId++]
+        FULL[x] = a
+        FULL[y] = b
+        return {
+          slug,
+          encounter: {
+            status: 'caught',
+            players: [
+              { species: slug, speciesId: x, primaryType: a[0] },
+              { species: `${slug}-2`, speciesId: y, primaryType: b[0] },
+            ],
+          },
+        }
+      }
+      const result = suggestTeams([pair2('p', ['steel'], ['water'])], {
+        ...LINK,
+        rank: 'coverage',
+        typesOf,
+      })
+      expect(result.teams[0]!.coverage!.resisted).toEqual([12, 4]) // Steel 11 + Poison immunity
+    })
+
+    it('counts Pokémon with unknown types as resisting nothing', () => {
+      const result = suggestTeams([pair('mystery', ['water'])], {
+        ...SOLO,
+        rank: 'coverage',
+        typesOf: () => undefined,
+      })
+      expect(result.teams[0]!.coverage).toEqual({ resisted: [0], uncovered: [[]] })
+    })
+  })
+
   it('only checks player 1 in a solo run', () => {
     // Player 2 sides would clash, but they don't count when solo.
     const pool = [pair('a', ['fire'], ['water']), pair('b', ['grass'], ['water'])]

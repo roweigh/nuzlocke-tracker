@@ -9,9 +9,24 @@ import TeamSuggestDialog from '@/components/TeamSuggestDialog.vue'
 import { BASE_URL, clearCache } from '@/api/pokeapi'
 import { useSettingsStore } from '@/stores/settings'
 import { useShareStore } from '@/stores/share'
+import { useAuthStore } from '@/stores/auth'
 import { useEncountersStore } from '@/stores/encounters'
 
 type FetchStub = (url: string) => Promise<unknown>
+
+// Sign-in: nobody signed in (the real Firebase SDK isn't loaded in tests).
+vi.mock('@/sync/auth', () => ({
+  getAuthApi: () =>
+    Promise.resolve({
+      onUser: (cb: (u: null) => void) => {
+        cb(null)
+        return () => {}
+      },
+      signIn: () => Promise.resolve(),
+      signOut: () => Promise.resolve(),
+    }),
+}))
+vi.mock('@/sync/config', () => ({ syncConfigured: true, firebaseConfig: {} }))
 
 const loc = (name: string, id: number) => ({
   name,
@@ -91,6 +106,8 @@ describe('HomeView', () => {
     ])
 
     expect(wrapper.get('.next-cap').text()).toBe('Next cap · Lv 13 · Cheren')
+    expect(wrapper.get('.next-cap').attributes('title')).toContain('(Normal)')
+    expect(wrapper.get('.next-cap').classes()).not.toContain('no-type')
     await wrapper.get('.cap-row[data-cap="cheren"]').trigger('click')
     expect(wrapper.get('.next-cap').text()).toBe('Next cap · Lv 18 · Roxie')
   })
@@ -105,6 +122,17 @@ describe('HomeView', () => {
     await flushPromises()
     return { wrapper, pinia }
   }
+
+  it("leaves the next boss's type out of a randomized run", async () => {
+    const { wrapper, pinia } = await mountHome()
+    useSettingsStore(pinia).randomized = true
+    await flushPromises()
+
+    const pill = wrapper.get('.next-cap')
+    expect(pill.classes()).toContain('no-type')
+    expect(pill.attributes('title')).not.toMatch(/\(/)
+    wrapper.unmount()
+  })
 
   it('shows a party strip for each soul-link player', async () => {
     const { wrapper } = await mountHome()
@@ -147,9 +175,47 @@ describe('HomeView', () => {
     wrapper.unmount()
   })
 
+  it('asks to sign in when opening a shared-run link signed out', async () => {
+    window.history.replaceState(null, '', `/?run=${'B'.repeat(20)}`)
+    const { wrapper } = await mountHome()
+    await flushPromises()
+
+    expect(wrapper.findComponent(ShareDialog).exists()).toBe(true)
+    expect(wrapper.find('button.sign-in').exists()).toBe(true)
+
+    // Viewing as a guest closes the dialog to show the run.
+    await wrapper.get('button.view-as-guest').trigger('click')
+    expect(wrapper.findComponent(ShareDialog).exists()).toBe(false)
+    wrapper.unmount()
+    window.history.replaceState(null, '', '/')
+  })
+
+  it('is read-only for a guest viewing a shared run', async () => {
+    const { wrapper, pinia } = await mountHome()
+    const share = useShareStore(pinia)
+    share.shareId = 'A'.repeat(20)
+    share.status = 'live'
+    await flushPromises()
+
+    expect(wrapper.get('.live-pill').text()).toBe('Guest · view only')
+    expect(wrapper.get('.guest-notice').text()).toContain('Sign in to edit')
+    expect(wrapper.find('button.run-settings').exists()).toBe(false)
+    expect(wrapper.find('button.add-attempt').exists()).toBe(false)
+    expect(wrapper.findAll('.rows .row button.add')).toHaveLength(0)
+    expect(wrapper.get('.cap-row').attributes('role')).toBeUndefined()
+
+    useAuthStore(pinia).user = { uid: 'me', name: 'Roy', photo: null }
+    await flushPromises()
+    expect(wrapper.find('.guest-notice').exists()).toBe(false)
+    expect(wrapper.find('button.run-settings').exists()).toBe(true)
+    expect(wrapper.findAll('.rows .row button.add').length).toBeGreaterThan(0)
+    wrapper.unmount()
+  })
+
   it('shows the shared-run pill state and refused-edit notices', async () => {
     const { wrapper, pinia } = await mountHome()
     const share = useShareStore(pinia)
+    useAuthStore(pinia).user = { uid: 'me', name: 'Roy', photo: null }
 
     share.shareId = 'A'.repeat(20)
     share.status = 'live'

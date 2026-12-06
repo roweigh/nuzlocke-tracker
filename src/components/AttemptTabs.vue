@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import { mdiClose, mdiPlus } from '@mdi/js'
 import { useAttemptsStore } from '@/stores/attempts'
+import { useShareStore } from '@/stores/share'
 
 /** One tab per attempt ("Run 1", "Run 2", …) plus a button to start a new one. */
 const attempts = useAttemptsStore()
+/** Guests (viewing a shared run signed out) can switch tabs but not add or delete them. */
+const share = useShareStore()
 
 /** Deletes a run (and its encounters) after confirming. */
 function onDelete(id: string, name: string) {
@@ -37,7 +40,7 @@ defineExpose({ tabId })
           {{ a.name }}
         </button>
         <button
-          v-if="attempts.attempts.length > 1"
+          v-if="attempts.attempts.length > 1 && !share.guest"
           type="button"
           class="delete-attempt"
           :aria-label="`Delete ${a.name}`"
@@ -51,6 +54,7 @@ defineExpose({ tabId })
       </span>
     </div>
     <button
+      v-if="!share.guest"
       type="button"
       class="add-attempt"
       aria-label="New attempt"

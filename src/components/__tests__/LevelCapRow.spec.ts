@@ -106,8 +106,13 @@ describe('LevelCapRow', () => {
     const wrapper = mountRow()
 
     expect(wrapper.find('.team').exists()).toBe(false)
+    expect(wrapper.find('.specialty').exists()).toBe(false) // the type doesn't hold either
     expect(wrapper.get('.cap-level').text()).toBe('13')
     expect(wrapper.get('.info .name').text()).toBe('Cheren')
+  })
+
+  it("shows the boss's type specialty in a normal run", () => {
+    expect(mountRow().find('.specialty').exists()).toBe(true)
   })
 
   it('hides the trainer sprite if it fails to load', async () => {

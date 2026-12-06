@@ -8,6 +8,7 @@ import FaintedByDialog from '../FaintedByDialog.vue'
 import CulpritGifDialog from '../CulpritGifDialog.vue'
 import { PARTY_LIMIT, useEncountersStore } from '@/stores/encounters'
 import { useSettingsStore } from '@/stores/settings'
+import { useShareStore } from '@/stores/share'
 import { mdiPackageVariant, mdiSkull } from '@mdi/js'
 
 const TYPES: Record<number, { name: string; id: number }[]> = {
@@ -738,5 +739,35 @@ describe('LocationRow with an encounter', () => {
     // Neither side shows the blank-side dash (only a missing Pokémon does).
     expect(panelSprites.map((b) => b.find('.no-mon').exists())).toEqual([false, false])
     expect(wrapper.find('.header .shiny-star').exists()).toBe(false)
+  })
+})
+
+describe('LocationRow for a guest (viewing a shared run signed out)', () => {
+  it('shows the encounter but nothing to change it with', async () => {
+    useEncountersStore().save('unova-route-19', {
+      nickname: 'Twin',
+      status: 'caught',
+      placement: 'party',
+      players: [
+        { species: 'patrat', speciesId: 504 },
+        { species: 'purrloin', speciesId: 509 },
+      ],
+    })
+    useShareStore().shareId = 'A'.repeat(20) // shared, nobody signed in
+    const wrapper = mountRow() // an encounter starts expanded
+
+    expect(wrapper.find('.quick-actions').exists()).toBe(false)
+    expect(wrapper.get('.nickname').element.tagName).toBe('SPAN')
+    expect(wrapper.get('.nickname').text()).toBe('Twin')
+    const sprites = wrapper.findAll('.mon-sprite')
+    expect(sprites.map((s) => s.element.tagName)).toEqual(['DIV', 'DIV'])
+    await sprites[0]!.trigger('click')
+    expect(wrapper.findComponent(PokemonDialog).exists()).toBe(false)
+  })
+
+  it('has no add button for an empty location', () => {
+    useShareStore().shareId = 'A'.repeat(20)
+    const wrapper = mountRow()
+    expect(wrapper.find('button.add').exists()).toBe(false)
   })
 })

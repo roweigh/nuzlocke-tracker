@@ -1,14 +1,30 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, useId } from 'vue'
+import { mdiGoogle } from '@mdi/js'
+import { useAuthStore } from '@/stores/auth'
 import { useShareStore } from '@/stores/share'
 
 /**
- * Share this run live: create a link (random ID) that anyone can open to view and edit the same
- * run, copy it, or leave the shared run.
+ * Share this run live: sign in with Google, create a link (random ID) that anyone signed in can
+ * open to join and edit the same run, copy it, see who's in it, or leave the shared run.
  */
 const emit = defineEmits<{ close: [] }>()
 
 const share = useShareStore()
+const auth = useAuthStore()
+void auth.init()
+
+/** Closes the dialog to show the run, which then loads read-only. */
+function viewAsGuest() {
+  emit('close')
+  void share.viewAsGuest()
+}
+
+function signOut() {
+  if (share.shareId && !window.confirm('Sign out? This also leaves the shared run on this device.'))
+    return
+  void auth.signOut()
+}
 const dialog = ref<HTMLDialogElement | null>(null)
 const uid = useId()
 
@@ -60,10 +76,75 @@ onUnmounted(() => clearTimeout(copiedTimer))
         <code>.env.example</code>) and restart the dev server.
       </p>
 
+      <template v-else-if="!auth.user">
+        <p v-if="share.shareId" class="note">
+          Sign in with Google to edit this run. Anyone signed in with the link can edit it.
+        </p>
+        <p v-else-if="share.pendingRunId" class="note">
+          Sign in with Google to edit this shared run, or view it as a guest (read-only).
+        </p>
+        <p v-else class="note">
+          Sign in with Google to share this run or open a shared one. Tracking on this device works
+          without an account.
+        </p>
+        <p v-if="auth.error" class="error" role="alert">{{ auth.error }}</p>
+        <p
+          v-else-if="share.error && !share.shareId && !share.pendingRunId"
+          class="error"
+          role="alert"
+        >
+          {{ share.error }}
+        </p>
+        <template v-if="share.shareId">
+          <div class="link-row">
+            <input
+              class="link"
+              :value="share.link ?? ''"
+              readonly
+              aria-label="Share link"
+              @focus="selectAll"
+            />
+            <button type="button" class="copy" @click="copy">
+              {{ copied ? 'Copied!' : 'Copy' }}
+            </button>
+          </div>
+          <p class="status" :class="share.status">
+            <span class="dot" aria-hidden="true" />{{
+              share.status === 'live'
+                ? 'Viewing as a guest: you can see changes live, but not edit'
+                : STATUS_TEXT[share.status]
+            }}
+          </p>
+          <p v-if="share.error" class="error" role="alert">{{ share.error }}</p>
+        </template>
+        <button
+          type="button"
+          class="primary sign-in"
+          :disabled="auth.busy || !auth.ready"
+          @click="auth.signIn()"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path :d="mdiGoogle" fill="currentColor" />
+          </svg>
+          {{ auth.busy ? 'Signing in…' : 'Sign in with Google' }}
+        </button>
+        <button
+          v-if="share.pendingRunId && !share.shareId"
+          type="button"
+          class="view-as-guest"
+          @click="viewAsGuest"
+        >
+          View as guest
+        </button>
+        <button v-if="share.shareId" type="button" class="leave" @click="leave">
+          Leave shared run
+        </button>
+      </template>
+
       <template v-else-if="!share.shareId">
         <p class="note">
-          Creates a link to this tracker. Anyone with the link can view and edit the run, and every
-          change shows up live for everyone.
+          Creates a link to this tracker. Anyone with the link can join after signing in with
+          Google, and every change shows up live for everyone in the run.
         </p>
         <p v-if="share.error" class="error" role="alert">{{ share.error }}</p>
         <button
@@ -93,8 +174,21 @@ onUnmounted(() => clearTimeout(copiedTimer))
           <span class="dot" aria-hidden="true" />{{ STATUS_TEXT[share.status] }}
         </p>
         <p v-if="share.error" class="error" role="alert">{{ share.error }}</p>
+        <div v-if="share.members.length" class="members">
+          <h4>Members</h4>
+          <ul>
+            <li v-for="m in share.members" :key="m.uid">
+              {{ m.name }}<span v-if="m.uid === auth.user?.uid" class="you"> (you)</span>
+            </li>
+          </ul>
+        </div>
         <button type="button" class="leave" @click="leave">Leave shared run</button>
       </template>
+
+      <p v-if="share.configured && auth.user" class="account">
+        Signed in as <strong>{{ auth.user.name }}</strong> ·
+        <button type="button" class="sign-out" @click="signOut">Sign out</button>
+      </p>
 
       <div class="actions">
         <button type="button" class="close" @click="emit('close')">Close</button>
@@ -212,7 +306,48 @@ button:disabled {
   color: #fff;
 }
 
+.sign-in {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.sign-in svg {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+.members h4 {
+  margin-bottom: 0.3rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.members ul {
+  padding-left: 1.2rem;
+  font-size: 0.9rem;
+}
+
+.you {
+  opacity: 0.65;
+}
+
+.account {
+  font-size: 0.85rem;
+  opacity: 0.85;
+}
+
+.sign-out {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: inherit;
+  text-decoration: underline;
+}
+
 .create,
+.sign-in,
+.view-as-guest,
 .leave {
   align-self: flex-start;
 }

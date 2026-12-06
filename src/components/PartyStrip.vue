@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { formatSlug } from '@/api/pokeapi'
 import { PARTY_LIMIT, useEncountersStore } from '@/stores/encounters'
 import { useSettingsStore } from '@/stores/settings'
+import { useShareStore } from '@/stores/share'
 import BoxPickerDialog from './BoxPickerDialog.vue'
 import PartySlot, { type Clash } from './PartySlot.vue'
 
@@ -13,6 +14,7 @@ const props = defineProps<{
 
 const store = useEncountersStore()
 const settings = useSettingsStore()
+const share = useShareStore()
 
 const name = computed(() => settings.displayName(props.player))
 
@@ -41,6 +43,7 @@ function clashFor(primaryType: string | undefined, ownSlug: string | undefined):
 const pickerOpen = ref(false)
 
 function onActivate(slug: string, filled: boolean) {
+  if (share.guest) return
   if (filled) store.setPlacement(slug, 'box')
   else pickerOpen.value = true
 }
@@ -81,6 +84,7 @@ const slots = computed(() =>
           :nickname="s.nickname"
           :clash="s.clash"
           :tip-side="player === 0 ? 'right' : 'left'"
+          :readonly="share.guest"
           @activate="onActivate(s.key, !!s.pokemon)"
         />
       </li>

@@ -5,6 +5,11 @@ export interface Remote {
   /** Creates a shared run from a document (see `toDoc`). */
   create(id: string, doc: Record<string, unknown>): Promise<void>
   /**
+   * Adds a signed-in person to a run's members (the link is the invitation). Throws if the run
+   * doesn't exist or can't be joined.
+   */
+  join(id: string, uid: string, name: string): Promise<void>
+  /**
    * Calls `onData` with the run now and on every change (`null` if it doesn't exist). Returns a
    * function that stops listening.
    */

@@ -4,7 +4,7 @@ import { acceptHMRUpdate, defineStore } from 'pinia'
 export const SETTINGS_KEY = 'nuzlocke-tracker:settings'
 
 /** How "Suggest team" orders valid teams. */
-export type TeamRanking = 'level' | 'closest'
+export type TeamRanking = 'level' | 'closest' | 'coverage'
 
 /** Name of the (current) run until it's renamed. */
 export const DEFAULT_RUN_NAME = 'Unova — Black 2 / White 2'
@@ -51,7 +51,9 @@ export function parseSettings(value: unknown): Settings {
       soulLink: typeof parsed.soulLink === 'boolean' ? parsed.soulLink : d.soulLink,
       randomized: typeof parsed.randomized === 'boolean' ? parsed.randomized : d.randomized,
       teamRanking:
-        parsed.teamRanking === 'level' || parsed.teamRanking === 'closest'
+        parsed.teamRanking === 'level' ||
+        parsed.teamRanking === 'closest' ||
+        parsed.teamRanking === 'coverage'
           ? parsed.teamRanking
           : d.teamRanking,
       runName:

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watchEffect } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch, watchEffect } from 'vue'
 import { mdiAccountGroup, mdiChartBar, mdiCog, mdiShareVariant } from '@mdi/js'
 import {
   formatSlug,
@@ -27,6 +27,7 @@ import { useProgressStore } from '@/stores/progress'
 import { useAttemptsStore } from '@/stores/attempts'
 import { useSettingsStore } from '@/stores/settings'
 import { useShareStore } from '@/stores/share'
+import { useAuthStore } from '@/stores/auth'
 
 const REGION_ID = 5
 
@@ -35,11 +36,20 @@ const progress = useProgressStore()
 const settings = useSettingsStore()
 const attempts = useAttemptsStore()
 const share = useShareStore()
+const auth = useAuthStore()
 
 const shareOpen = ref(false)
+// Opening a shared run (or reconnecting) while signed out: show the sign-in prompt.
+watch(
+  () => share.needsSignIn,
+  (needed) => {
+    if (needed) shareOpen.value = true
+  },
+)
 
 /** The shared-run pill: Live, Saving…, Offline · N unsaved, … */
 const pillText = computed(() => {
+  if (share.guest && share.status === 'live') return 'Guest · view only'
   switch (share.status) {
     case 'live':
       return share.unsaved ? 'Saving…' : 'Live'
@@ -50,6 +60,13 @@ const pillText = computed(() => {
     default:
       return 'Not connected'
   }
+})
+/** The next boss; their type specialty is left out of randomized runs (it doesn't hold). */
+const nextCapTitle = computed(() => {
+  const cap = progress.nextCap
+  if (!cap) return ''
+  const base = `${cap.label} · ${cap.name}`
+  return settings.randomized ? base : `${base} (${formatSlug(cap.specialty)})`
 })
 const settingsOpen = ref(false)
 const statsOpen = ref(false)
@@ -127,8 +144,9 @@ onMounted(() => {
         <span
           v-if="progress.nextCap"
           class="next-cap"
+          :class="{ 'no-type': settings.randomized }"
           :style="{ '--type': TYPE_COLORS[progress.nextCap.specialty] ?? '#888' }"
-          :title="`${progress.nextCap.label} · ${progress.nextCap.name} (${formatSlug(progress.nextCap.specialty)})`"
+          :title="nextCapTitle"
           aria-live="polite"
         >
           Next cap · Lv {{ progress.nextCap.level }} · {{ progress.nextCap.name }}
@@ -138,7 +156,10 @@ onMounted(() => {
           v-if="share.shareId"
           type="button"
           class="live-pill"
-          :class="[share.status, { saving: share.status === 'live' && share.unsaved }]"
+          :class="[
+            share.status,
+            { saving: share.status === 'live' && share.unsaved, guest: share.guest },
+          ]"
           :title="share.error ?? 'Shared run: click for the link'"
           @click="shareOpen = true"
         >
@@ -179,6 +200,7 @@ onMounted(() => {
             </svg>
           </button>
           <button
+            v-if="!share.guest"
             type="button"
             class="icon-button run-settings"
             aria-label="Run settings"
@@ -191,6 +213,13 @@ onMounted(() => {
           </button>
         </span>
       </div>
+      <p v-if="share.guest" class="guest-notice">
+        <span>You're viewing this run as a guest. Sign in to edit it.</span>
+        <button type="button" class="sign-in" :disabled="auth.busy" @click="auth.signIn()">
+          {{ auth.busy ? 'Signing in…' : 'Sign in with Google' }}
+        </button>
+      </p>
+      <p v-if="auth.error && share.guest" class="error" role="alert">{{ auth.error }}</p>
       <p v-if="share.conflicts.length" class="conflict-notice" role="alert">
         <span>
           <strong>Not saved:</strong> someone else changed {{ share.conflicts.join(', ') }} at the
@@ -364,6 +393,28 @@ h2 {
   line-height: 1.2;
 }
 
+.live-pill.guest {
+  --live: hsl(0, 0%, 55%);
+}
+
+/* Viewing a shared run signed out: read-only, with a way to sign in. */
+.guest-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin-bottom: 1rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-background-soft);
+  font-size: 0.9rem;
+}
+
+.guest-notice span {
+  flex: 1;
+}
+
 .live-pill .dot {
   width: 0.55rem;
   height: 0.55rem;
@@ -376,7 +427,8 @@ h2 {
   opacity: 0.7;
 }
 
-.next-cap.done::before {
+.next-cap.done::before,
+.next-cap.no-type::before {
   display: none;
 }
 

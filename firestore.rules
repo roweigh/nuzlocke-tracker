@@ -1,21 +1,56 @@
 rules_version = '2';
 
-// Shared runs: the random 20-character ID in the link is the only key. Anyone who has a link can
-// read and edit that run; nobody can list runs (so IDs can't be discovered) or delete them.
+// Shared runs. Anyone with a run's link (a random 20-character ID) can view it, signed in or not.
+// Signing in with Google and opening the link adds you to its members; only members can edit it.
+// Nobody can list runs (so IDs can't be discovered) or delete them.
 service cloud.firestore {
   match /databases/{database}/documents {
     match /runs/{runId} {
       function validId() {
         return runId.matches('^[A-Za-z0-9]{20}$');
       }
+      function signedIn() {
+        return request.auth != null;
+      }
       function validShape() {
         return request.resource.data.keys().hasOnly(
-          ['v', 'settings', 'attempts', 'encounters', 'progress', 'updatedAt']
+          ['v', 'settings', 'attempts', 'encounters', 'progress', 'updatedAt', 'owner', 'members']
         );
+      }
+      // A run from before sign-in existed: the first signed-in person to open it claims it.
+      function legacy() {
+        return !('members' in resource.data);
+      }
+      function isMember() {
+        return signedIn() && !legacy() && request.auth.uid in resource.data.members;
+      }
+      function changed() {
+        return request.resource.data.diff(resource.data).affectedKeys();
+      }
+      // Adds only yourself (by name) to the members.
+      function addsOnlySelf() {
+        return changed().hasOnly(['members'])
+          && request.resource.data.members[request.auth.uid] is string
+          && (legacy()
+            ? request.resource.data.members.keys().hasOnly([request.auth.uid])
+            : request.resource.data.members.diff(resource.data.members)
+                .affectedKeys().hasOnly([request.auth.uid]));
       }
 
       allow get: if validId();
-      allow create, update: if validId() && validShape();
+
+      allow create: if validId() && signedIn() && validShape()
+        && request.resource.data.owner == request.auth.uid
+        && request.resource.data.members.keys().hasOnly([request.auth.uid])
+        && request.resource.data.members[request.auth.uid] is string;
+
+      allow update: if validId() && signedIn() && validShape() && (
+        // Members edit the run, but not who's in it.
+        (isMember() && !changed().hasAny(['owner', 'members']))
+        // Anyone signed in with the link can join.
+        || addsOnlySelf()
+      );
+
       allow list, delete: if false;
     }
   }

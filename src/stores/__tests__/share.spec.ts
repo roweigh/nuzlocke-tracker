@@ -5,6 +5,7 @@ import { BACKUP_KEY, isShareId, randomShareId, SHARE_KEY, useShareStore } from '
 import { useEncountersStore, type Encounter } from '../encounters'
 import { useProgressStore } from '../progress'
 import { useSettingsStore } from '../settings'
+import { useAuthStore } from '../auth'
 import type { Commit } from '@/sync/snapshot'
 
 /**
@@ -18,6 +19,15 @@ const fake = vi.hoisted(() => ({
   commits: [] as Commit[][],
   offline: false,
   hold: null as Promise<void> | null,
+  /** Subscribing fails as Firestore does for someone who isn't a member. */
+  denied: false,
+  /** The next device to load sign-in starts signed out. */
+  signedOut: false,
+  userCount: 0,
+  newUser() {
+    const n = ++this.userCount
+    return { uid: `uid-${n}`, name: `Player ${n}`, photo: null }
+  },
   notify(id: string) {
     const data = this.docs.get(id)
     const copy = data ? (JSON.parse(JSON.stringify(data)) as unknown) : null
@@ -26,6 +36,27 @@ const fake = vi.hoisted(() => ({
 }))
 
 vi.mock('@/sync/config', () => ({ syncConfigured: true, firebaseConfig: {} }))
+vi.mock('@/sync/auth', () => ({
+  // Each device (Pinia) loads its own sign-in, signed in as a new person unless `fake.signedOut`.
+  getAuthApi: () => {
+    type U = ReturnType<typeof fake.newUser> | null
+    let user: U = fake.signedOut ? null : fake.newUser()
+    const listeners = new Set<(u: U) => void>()
+    const set = (u: U) => {
+      user = u
+      listeners.forEach((cb) => cb(u))
+    }
+    return Promise.resolve({
+      onUser(cb: (u: U) => void) {
+        listeners.add(cb)
+        cb(user)
+        return () => listeners.delete(cb)
+      },
+      signIn: async () => set(fake.newUser()),
+      signOut: async () => set(null),
+    })
+  },
+}))
 vi.mock('@/sync/remote', async () => {
   const { applyChanges, checkConflicts } = await import('@/sync/snapshot')
   return {
@@ -35,7 +66,21 @@ vi.mock('@/sync/remote', async () => {
           fake.docs.set(id, JSON.parse(JSON.stringify(doc)) as Record<string, unknown>)
           fake.notify(id)
         },
-        subscribe(id: string, onData: (data: unknown) => void) {
+        async join(id: string, uid: string, name: string) {
+          const doc = fake.docs.get(id)
+          if (!doc) throw Object.assign(new Error('No document'), { code: 'not-found' })
+          doc.members = { ...(doc.members as object), [uid]: name }
+          fake.notify(id)
+        },
+        subscribe(id: string, onData: (data: unknown) => void, onError: (e: Error) => void) {
+          if (fake.denied) {
+            setTimeout(() =>
+              onError(
+                Object.assign(new Error('Missing permissions'), { code: 'permission-denied' }),
+              ),
+            )
+            return () => {}
+          }
           const set = fake.listeners.get(id) ?? new Set()
           set.add(onData)
           fake.listeners.set(id, set)
@@ -74,7 +119,7 @@ const pair = (species: string, nickname?: string): Encounter => ({
 const devices: { share: { leave(): void } }[] = []
 
 /** A device: its own Pinia (stores). */
-function device() {
+function device({ signedOut = false } = {}) {
   const pinia = createPinia()
   const on = <T>(fn: () => T): T => {
     setActivePinia(pinia)
@@ -83,6 +128,9 @@ function device() {
   const d = {
     on,
     share: on(() => useShareStore()),
+    auth: on(() => useAuthStore()),
+    signIn: () => on(() => useAuthStore().signIn()),
+    signOut: () => on(() => useAuthStore().signOut()),
     encounters: on(() => useEncountersStore()),
     settings: on(() => useSettingsStore()),
     save: (slug: string, e: Encounter) => on(() => useEncountersStore().save(slug, e)),
@@ -91,6 +139,10 @@ function device() {
     beaten: () => on(() => [...useProgressStore().beaten].sort()),
     beat: (boss: string) => on(() => useProgressStore().toggle(boss)),
   }
+  // Load sign-in now, so `signedOut` applies to this device.
+  fake.signedOut = signedOut
+  void d.auth.init()
+  fake.signedOut = false
   devices.push(d)
   return d
 }
@@ -109,6 +161,7 @@ beforeEach(() => {
   fake.commits.length = 0
   fake.offline = false
   fake.hold = null
+  fake.denied = false
   window.history.replaceState(null, '', '/')
 })
 
@@ -157,14 +210,18 @@ describe('sharing', () => {
     expect(a.share.link).toBe(`${window.location.origin}/?run=${id}`)
     expect(window.location.search).toBe(`?run=${id}`)
     expect(localStorage.getItem(SHARE_KEY)).toBe(id)
+    const user = a.auth.user!
     expect(fake.docs.get(id)).toMatchObject({
       v: 2,
+      owner: user.uid,
+      members: { [user.uid]: user.name },
       encounters: { 'run-1': { 'route-1': { status: 'caught' } } },
     })
+    expect(a.share.members).toEqual([{ uid: user.uid, name: user.name }])
   })
 
   it("joins from a link: shows the shared run and sets the joiner's own data aside", async () => {
-    const { b } = await shareAndJoin()
+    const { a, b } = await shareAndJoin()
 
     expect(b.share.status).toBe('live')
     expect(b.slugs()).toEqual(['route-1'])
@@ -172,8 +229,10 @@ describe('sharing', () => {
     expect(JSON.parse(localStorage.getItem(BACKUP_KEY)!)).toMatchObject({
       encounters: { 'run-1': { 'route-9': { players: [{ species: 'lillipup' }, {}] } } },
     })
-    // Joining doesn't write anything back.
+    // Joining adds B to the members, and doesn't write anything else back.
     expect(fake.commits).toEqual([])
+    expect(b.share.members.map((m) => m.uid)).toEqual([a.auth.user!.uid, b.auth.user!.uid])
+    expect(a.share.members).toHaveLength(2)
   })
 
   it('syncs edits both ways, live', async () => {
@@ -381,11 +440,160 @@ describe('leaving and links', () => {
     await b.share.join(id)
     await settle()
 
+    expect(b.share.error).toBeNull()
     expect(b.share.status).toBe('live')
-    expect(fake.docs.get(id)!.v).toBe(2)
+    expect(fake.docs.get(id)).toMatchObject({
+      v: 2,
+      members: { [b.auth.user!.uid]: b.auth.user!.name },
+    })
     expect(b.on(() => useSettingsStore().runName)).toBe('Old run')
     expect(b.on(() => useEncountersStore().get('route-1'))?.nickname).toBe('Pat')
     expect(b.on(() => useProgressStore().isBeaten('cheren'))).toBe(true)
+  })
+
+  it('asks to sign in before sharing, then shares', async () => {
+    const a = device({ signedOut: true })
+    await a.share.start()
+    expect(a.share.needsSignIn).toBe(true)
+    expect(a.share.shareId).toBeNull()
+    expect(fake.docs.size).toBe(0)
+
+    await a.signIn()
+    await settle()
+    expect(a.share.needsSignIn).toBe(false)
+    expect(a.share.status).toBe('live')
+    expect(fake.docs.size).toBe(1)
+  })
+
+  it('opens a link after signing in, keeping the link meanwhile', async () => {
+    const a = device()
+    a.save('route-1', pair('patrat'))
+    await a.share.start()
+    await settle()
+    const id = a.share.shareId!
+
+    localStorage.clear()
+    window.history.replaceState(null, '', `/?run=${id}`)
+    const b = device({ signedOut: true })
+    await b.share.init()
+    await settle()
+    expect(b.share.needsSignIn).toBe(true)
+    expect(b.share.error).toMatch(/Sign in/)
+    expect(b.slugs()).toEqual([])
+    expect(window.location.search).toBe(`?run=${id}`)
+
+    await b.signIn()
+    await settle()
+    expect(b.share.status).toBe('live')
+    expect(b.slugs()).toEqual(['route-1'])
+  })
+
+  it('signing out keeps showing the run, read-only', async () => {
+    const { a, b } = await shareAndJoin()
+    await b.signOut()
+    await settle()
+    expect(b.share.shareId).not.toBeNull()
+    expect(b.share.guest).toBe(true)
+    expect(b.slugs()).toEqual(['route-1'])
+
+    // Still live: A's edits arrive. B's own edits aren't saved, and snap back.
+    a.save('route-2', pair('lillipup'))
+    await settle()
+    expect(b.slugs()).toEqual(['route-1', 'route-2'])
+    b.save('route-3', pair('pidove'))
+    await settle()
+    expect(b.slugs()).toEqual(['route-1', 'route-2'])
+    expect(JSON.stringify(fake.commits)).not.toContain('route-3')
+  })
+
+  it('views a link as a guest: live, read-only, and own data comes back on leaving', async () => {
+    const a = device()
+    a.save('route-1', pair('patrat'))
+    await a.share.start()
+    await settle()
+    const id = a.share.shareId!
+
+    localStorage.clear()
+    const b = device({ signedOut: true })
+    b.save('route-9', pair('lillipup'))
+    await b.share.join(id)
+    expect(b.share.pendingRunId).toBe(id)
+    await b.share.viewAsGuest()
+    await settle()
+
+    expect(b.share.status).toBe('live')
+    expect(b.share.guest).toBe(true)
+    expect(b.share.needsSignIn).toBe(false)
+    expect(b.slugs()).toEqual(['route-1'])
+    // Viewing doesn't make you a member.
+    expect(b.share.members).toHaveLength(1)
+
+    a.beat('cheren')
+    await settle()
+    expect(b.beaten()).toEqual(['cheren'])
+
+    b.beat('roxie')
+    await settle()
+    expect(b.beaten()).toEqual(['cheren'])
+    expect(a.beaten()).toEqual(['cheren'])
+
+    b.share.leave()
+    expect(b.slugs()).toEqual(['route-9'])
+  })
+
+  it('a guest who signs in becomes a member and can edit', async () => {
+    const a = device()
+    await a.share.start()
+    await settle()
+    const id = a.share.shareId!
+
+    localStorage.clear()
+    const b = device({ signedOut: true })
+    await b.share.join(id)
+    await b.share.viewAsGuest()
+    await settle()
+    expect(b.share.guest).toBe(true)
+
+    await b.signIn()
+    await settle()
+    expect(b.share.guest).toBe(false)
+    expect(b.share.members).toHaveLength(2)
+    b.save('route-4', pair('pidove'))
+    await settle()
+    expect(a.slugs()).toEqual(['route-4'])
+  })
+
+  it('reconnects as a guest after a reload while signed out', async () => {
+    const a = device()
+    a.save('route-1', pair('patrat'))
+    await a.share.start()
+    await settle()
+    const id = a.share.shareId!
+
+    localStorage.clear()
+    const b = device({ signedOut: true })
+    await b.share.join(id)
+    await b.share.viewAsGuest()
+    await settle()
+
+    window.history.replaceState(null, '', '/')
+    const reloaded = device({ signedOut: true })
+    await reloaded.share.init()
+    await settle()
+    expect(reloaded.share.status).toBe('live')
+    expect(reloaded.share.guest).toBe(true)
+    expect(reloaded.share.needsSignIn).toBe(false)
+    expect(reloaded.slugs()).toEqual(['route-1'])
+  })
+
+  it("says so when you're not allowed to see a run", async () => {
+    const { id } = await shareAndJoin()
+    fake.denied = true
+    const c = device()
+    await c.share.join(id)
+    await settle()
+    expect(c.share.status).toBe('error')
+    expect(c.share.error).toBe("You don't have access to this shared run.")
   })
 
   it('joins from ?run= on startup, and reconnects after a reload', async () => {

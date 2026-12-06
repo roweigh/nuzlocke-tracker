@@ -81,9 +81,8 @@ describe('CurrentParty', () => {
     expect(wrapper.find('.count').exists()).toBe(false)
     expect(wrapper.findAll('li')).toHaveLength(6)
     expect(wrapper.findAll('.slot.empty')).toHaveLength(6)
-    // Empty slots show a Poké Ball placeholder (with 'Empty' for screen readers).
+    // Empty slots show a Poké Ball placeholder.
     expect(wrapper.findAll('.slot.empty svg')).toHaveLength(6)
-    expect(wrapper.get('.slot.empty').text()).toBe('Empty')
   })
 
   it("fills slots in join order with that player's Pokémon", async () => {

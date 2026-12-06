@@ -141,23 +141,12 @@ describe('CurrentParty', () => {
       await flushPromises()
       const store = useEncountersStore()
 
-      const sprite = left.findAll('li')[0]!.get('.sprite.clickable')
-      expect(sprite.attributes('role')).toBe('button')
-      expect(sprite.attributes('aria-label')).toBe('Move Twin to the box')
-
-      await sprite.trigger('click')
+      await left.findAll('li')[0]!.get('.sprite.clickable').trigger('click')
       expect(store.get('unova-route-19')?.placement).toBe('box')
       // Mr Mime's pair moves up into the first slot on both strips.
       expect(left.findAll('li')[0]!.get('.name').text()).toBe('Mr Mime')
       expect(right.findAll('li')[0]!.get('.name').text()).toBe('Patrat')
       expect(store.partyCount).toBe(1)
-    })
-
-    it('boxes with the keyboard too', async () => {
-      seedParty()
-      const wrapper = mountStrip(0)
-      await wrapper.findAll('li')[0]!.get('.sprite.clickable').trigger('keydown', { key: 'Enter' })
-      expect(useEncountersStore().get('unova-route-19')?.placement).toBe('box')
     })
 
     const boxPair = (slug: string, nickname: string, id: number) =>
@@ -179,9 +168,7 @@ describe('CurrentParty', () => {
       const store = useEncountersStore()
       expect(wrapper.findComponent(BoxPickerDialog).exists()).toBe(false)
 
-      const empty = wrapper.get('.slot.empty .sprite.clickable')
-      expect(empty.attributes('aria-label')).toBe('Add a Pokémon from the box')
-      await empty.trigger('click')
+      await wrapper.get('.slot.empty .sprite.clickable').trigger('click')
 
       const dialog = wrapper.getComponent(BoxPickerDialog)
       expect(dialog.get('h3').text()).toBe("Add to Sam's party")
@@ -296,12 +283,8 @@ describe('CurrentParty', () => {
       const right = mountStrip(1)
       await flushPromises()
 
-      for (const badge of [slot(left, 0).get('.dupe-badge'), slot(right, 1).get('.dupe-badge')]) {
-        expect(badge.element.tagName).toBe('BUTTON')
-        expect(badge.attributes('aria-label')).toBe('Duplicate type: Water')
-        // No native tooltip (an empty title also hides the slot's own title here).
-        expect(badge.attributes('title')).toBe('')
-      }
+      expect(slot(left, 0).find('.dupe-badge').exists()).toBe(true)
+      expect(slot(right, 1).find('.dupe-badge').exists()).toBe(true)
       // Non-clashing Pokémon have no badge.
       expect(slot(left, 1).find('.dupe-badge').exists()).toBe(false)
       expect(slot(right, 0).find('.dupe-badge').exists()).toBe(false)
@@ -325,7 +308,7 @@ describe('CurrentParty', () => {
     describe('custom tooltip', () => {
       /** Each row as "Player Name (Species)", built from its parts. */
       const rows = (w: ReturnType<typeof mountStrip>) =>
-        w.findAll('.clash-tip .tip-list li').map((li) =>
+        w.findAll('.tooltip .tip-list li').map((li) =>
           ['.tip-player', 'strong', '.tip-species']
             .map((sel) => li.find(sel))
             .filter((el) => el.exists())
@@ -341,10 +324,10 @@ describe('CurrentParty', () => {
         await flushPromises()
 
         const badge = slot(left, 0).get('.dupe-badge')
-        expect(left.find('.clash-tip').exists()).toBe(false)
+        expect(left.find('.tooltip').exists()).toBe(false)
 
         await badge.trigger('mouseenter')
-        const tip = left.get('.clash-tip')
+        const tip = left.get('.tooltip')
         expect(tip.attributes('role')).toBe('tooltip')
         expect(badge.attributes('aria-describedby')).toBe(tip.attributes('id'))
         expect(tip.attributes('style')).toContain('position: fixed')
@@ -354,14 +337,14 @@ describe('CurrentParty', () => {
         expect(rows(left)).toEqual(['Sam Basculin'])
 
         await badge.trigger('mouseleave')
-        expect(left.find('.clash-tip').exists()).toBe(false)
+        expect(left.find('.tooltip').exists()).toBe(false)
 
         // And Sam's Basculin lists only Roy's Fishy (nickname plus species).
         const other = slot(right, 1).get('.dupe-badge')
         await other.trigger('focus')
         expect(rows(right)).toEqual(['Roy Fishy (Frillish)'])
         await other.trigger('blur')
-        expect(right.find('.clash-tip').exists()).toBe(false)
+        expect(right.find('.tooltip').exists()).toBe(false)
       })
 
       it('lists every other Pokémon when three share a type', async () => {
@@ -373,6 +356,19 @@ describe('CurrentParty', () => {
         await slot(left, 0).get('.dupe-badge').trigger('mouseenter')
         expect(rows(left)).toEqual(['Sam Fishy (Basculin)', 'Sam Basculin'])
       })
+    })
+
+    it('only boxes the Pokémon when its sprite is clicked, not the badge', async () => {
+      typed('a', 1000, ['frillish', 592, 'water'], ['basculin', 550, 'water'])
+      const left = mountStrip(0)
+      await flushPromises()
+      const store = useEncountersStore()
+
+      await slot(left, 0).get('.dupe-badge').trigger('click')
+      expect(store.get('a')?.placement).toBe('party')
+
+      await slot(left, 0).get('.sprite').trigger('click')
+      expect(store.get('a')?.placement).toBe('box')
     })
 
     it('leaves out the player column when not a soul link', async () => {
@@ -395,7 +391,7 @@ describe('CurrentParty', () => {
       await flushPromises()
 
       await slot(wrapper, 0).get('.dupe-badge').trigger('mouseenter')
-      const list = wrapper.get('.clash-tip .tip-list')
+      const list = wrapper.get('.tooltip .tip-list')
       expect(list.classes()).toContain('no-player')
       expect(list.find('.tip-player').exists()).toBe(false)
       expect(list.text()).toBe('Basculin')

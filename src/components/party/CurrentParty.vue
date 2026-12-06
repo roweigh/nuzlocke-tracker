@@ -6,8 +6,9 @@ import { PARTY_LIMIT, useEncountersStore } from '@/stores/encounters'
 import { useSettingsStore } from '@/stores/settings'
 import { useShareStore } from '@/stores/share'
 
+import type { Clash } from '../PokemonSprite.vue'
 import BoxPickerDialog from './BoxPickerDialog.vue'
-import PartySlot, { type Clash } from './PartySlot.vue'
+import PartySlot from './PartySlot.vue'
 
 const settings = useSettingsStore()
 const store = useEncountersStore()

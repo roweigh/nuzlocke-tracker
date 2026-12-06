@@ -1,21 +1,14 @@
 <script setup lang="ts">
-import { computed, ref, useId } from 'vue'
-import { mdiAlert } from '@mdi/js'
+import { computed } from 'vue'
+import { mdiPokeball } from '@mdi/js'
 
 import { formatSlug } from '@/api/pokeapi'
-import { useFixedPopup } from '@/composables/useFixedPopup'
 import { usePokemonTypes } from '@/composables/usePokemonTypes'
 import type { PlayerPokemon } from '@/stores/encounters'
 
 import BaseIcon from '../base/BaseIcon.vue'
+import PokemonSprite, { type Clash } from '../PokemonSprite.vue'
 import TypeChips from '../TypeChips.vue'
-import SpriteButton from './SpriteButton.vue'
-
-/** A dupe-type clash: the shared primary type and the *other* party Pokémon that have it. */
-export interface Clash {
-  type: string
-  others: { player: string; nickname?: string; species: string }[]
-}
 
 const props = defineProps<{
   pokemon: PlayerPokemon | null
@@ -32,16 +25,16 @@ const props = defineProps<{
 /** Clicking the sprite: a filled slot moves its pair to the box; an empty one opens the box. */
 const emit = defineEmits<{ activate: [] }>()
 
-const tooltip = computed(() =>
-  props.nickname ? `${props.nickname} (${species.value})` : species.value,
-)
+const handleClick = () => {
+  if (!props.readonly) {
+    emit('activate')
+  }
+}
 
-// --- Dupe-type tooltip (custom, floating beside the badge) ------------------------------------
-const tipId = useId()
-const badge = ref<HTMLElement | null>(null)
-const showTip = ref(false)
-const { style: tipStyle } = useFixedPopup(badge, showTip, () => props.tipSide ?? 'right')
-const clashTypes = computed(() => (props.clash ? [{ name: props.clash.type, id: 0 }] : []))
+const tooltip = computed(() => {
+  if (!props.pokemon) return undefined
+  return props.nickname ? `${props.nickname} (${species.value})` : species.value
+})
 
 const species = computed(() => (props.pokemon ? formatSlug(props.pokemon.species) : ''))
 /** Nickname if set, otherwise the species (shown once). */
@@ -52,62 +45,23 @@ const { types } = usePokemonTypes(() => props.pokemon?.speciesId)
 </script>
 
 <template>
-  <div v-if="pokemon" class="slot filled" :title="tooltip">
-    <button
-      v-if="clash"
-      ref="badge"
-      type="button"
-      class="dupe-badge"
-      title=""
-      :aria-label="`Duplicate type: ${formatSlug(clash.type)}`"
-      :aria-describedby="showTip ? tipId : undefined"
-      @mouseenter="showTip = true"
-      @mouseleave="showTip = false"
-      @focus="showTip = true"
-      @blur="showTip = false"
-      @keydown.esc="showTip = false"
-    >
-      <BaseIcon :icon="mdiAlert" />
-    </button>
-
-    <div v-if="clash && showTip" :id="tipId" role="tooltip" class="clash-tip" :style="tipStyle">
-      <div class="tip-head">
-        <BaseIcon class="tip-icon" :icon="mdiAlert" />
-        <span class="tip-title">Duplicate type</span>
-        <TypeChips :types="clashTypes" />
-      </div>
-      <p class="tip-sub">Also in the party:</p>
-      <ul class="tip-list" :class="{ 'no-player': clash.others.every((o) => !o.player) }">
-        <li v-for="(o, i) in clash.others" :key="i">
-          <span v-if="o.player" class="tip-player">{{ o.player }}</span>
-          <span class="tip-mon">
-            <strong>{{ o.nickname || o.species }}</strong>
-            <span v-if="o.nickname" class="tip-species">({{ o.species }})</span>
-          </span>
-        </li>
-      </ul>
+  <div class="slot" :class="pokemon ? 'filled' : 'empty'" :title="tooltip">
+    <div class="sprite" :class="{ clickable: !readonly }" @click="handleClick">
+      <PokemonSprite
+        v-if="pokemon"
+        class="sprite-fill"
+        :id="pokemon.speciesId"
+        :shiny="pokemon.shiny"
+        :clash="clash"
+        :tip-side="tipSide"
+      />
+      <BaseIcon v-else :icon="mdiPokeball" />
     </div>
 
-    <SpriteButton
-      :pokemon="pokemon"
-      :readonly="readonly"
-      :aria-label="readonly ? undefined : `Move ${name} to the box`"
-      @activate="emit('activate')"
-    />
-
-    <div class="info">
+    <div v-if="pokemon" class="info">
       <span class="name">{{ name }}</span>
       <TypeChips v-if="types.length" class="slot-types" :types :clash-type="clash?.type" />
     </div>
-  </div>
-
-  <div v-else class="slot empty">
-    <SpriteButton
-      :readonly="readonly"
-      :aria-label="readonly ? undefined : 'Add a Pokémon from the box'"
-      :title="readonly ? undefined : 'Add from the box'"
-      @activate="emit('activate')"
-    />
   </div>
 </template>
 
@@ -127,107 +81,62 @@ const { types } = usePokemonTypes(() => props.pokemon?.speciesId)
   text-align: center;
 }
 
-/* Dupe-type clause: warning triangle (MDI `mdiAlert`) in the top-right corner. */
-.dupe-badge {
-  position: absolute;
-  z-index: 1;
-  top: 0.25rem;
-  right: 0.25rem;
-  width: 1.25rem;
-  height: 1.25rem;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: hsl(38, 95%, 50%);
-  filter: drop-shadow(0 0 1px rgb(0 0 0 / 0.8));
-  cursor: help;
-}
-
-.dupe-badge:focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: 1px;
-  border-radius: 3px;
-}
-
-/* Custom tooltip card; position comes from useFixedPopup (fixed, beside the badge). */
-.clash-tip {
-  z-index: 1000;
-  width: max-content;
-  max-width: 16rem;
-  padding: 0.55rem 0.7rem;
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
-  background: var(--color-background);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
-  color: var(--color-text);
-  font-size: 0.85rem;
-  line-height: 1.35;
-  text-align: left;
-  pointer-events: none;
-}
-
-.tip-head {
+/* The sprite takes all the space the text doesn't need. */
+.sprite {
+  position: relative;
   display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding-bottom: 0.4rem;
-  border-bottom: 1px solid var(--color-border);
-}
-
-.tip-icon {
-  flex: none;
-  width: 1rem;
-  height: 1rem;
-  color: hsl(38, 95%, 50%);
-}
-
-.tip-title {
-  font-weight: 700;
-}
-
-.tip-sub {
-  margin: 0.4rem 0 0.25rem;
-  font-size: 0.75rem;
-  opacity: 0.7;
-}
-
-.tip-list {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 0.2rem 0.75rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-/* Single-player run: just the names, one column. */
-.tip-list.no-player {
-  grid-template-columns: 1fr;
-}
-
-.tip-list li {
-  display: contents;
-}
-
-.tip-player {
-  font-size: 0.8rem;
-  opacity: 0.65;
-}
-
-.tip-species {
-  margin-left: 0.25rem;
-  opacity: 0.65;
-}
-
-.dupe-badge svg {
-  display: block;
+  justify-content: center;
+  flex: 1 1 auto;
   width: 100%;
-  height: 100%;
+  min-height: 0;
 }
 
-/* Empty slot: a faint flat Poké Ball, smaller than a sprite so it reads as a placeholder. */
-.empty {
-  color: var(--color-text);
+/* Sprites are 96×96 canvases with a wide transparent margin, so the image box bleeds past the
+   sprite area to draw the Pokémon itself larger. Tune with --sprite-bleed.
+   It's a centred square like the image, so badges sit at the image's corner. Centred by the
+   parent's flex: a transform here would break the tooltip's fixed position.
+   (`.sprite >` outranks PokemonSprite's own root rule, which would otherwise keep it
+   position: relative and shift it up-left instead of growing it.) */
+.sprite > .sprite-fill {
+  --bleed: var(--sprite-bleed, 18%);
+  position: absolute;
+  top: calc(-1 * var(--bleed));
+  display: block;
+  width: auto;
+  max-width: calc(100% + 2 * var(--bleed));
+  height: calc(100% + 2 * var(--bleed));
+  aspect-ratio: 1;
+}
+
+/* Empty slot's Poké Ball. Only a direct child: PokemonSprite has its own shiny icon inside. */
+.sprite > svg {
+  position: absolute;
+  inset: 20%;
+  width: 60%;
+  height: 60%;
+  opacity: 0.25;
+}
+
+/* The sprite (or empty-slot Poké Ball) is the click target. On hover it brightens only:
+   the artwork itself gets brighter and more vivid, with no glow, box or background. */
+.sprite.clickable {
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.sprite.clickable :deep(img),
+.sprite.clickable > svg {
+  transition:
+    filter 0.12s ease,
+    opacity 0.12s ease;
+}
+
+.sprite.clickable:hover :deep(img) {
+  filter: brightness(1.2) saturate(1.4);
+}
+
+.sprite.clickable:hover > svg {
+  opacity: 0.5;
 }
 
 .info {

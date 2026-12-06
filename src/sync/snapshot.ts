@@ -94,6 +94,27 @@ export function toDoc(state: SharedState): Obj {
 /** True for a document this version of the app can read. */
 export const isCurrentDoc = (raw: unknown) => obj(raw).v === DOC_VERSION
 
+/**
+ * A version-1 document (the stores' shape, saved whole) in the current shape, or null for anything
+ * else. Validated like saved data.
+ */
+export function upgradeDoc(raw: unknown): Obj | null {
+  const d = obj(raw)
+  if (d.v !== 1) return null
+  const attempts = parseAttempts(d.attempts)
+  if (!attempts.length) return null
+  const ids = new Set(attempts.map((a) => a.id))
+  const keep = <T>(byAttempt: Record<string, T>) =>
+    Object.fromEntries(Object.entries(byAttempt).filter(([id]) => ids.has(id)))
+  const state: SharedState = {
+    settings: parseSettings(d.settings),
+    attempts,
+    encounters: keep(parseAllEncounters(d.encounters)),
+    progress: keep(parseAllProgress(d.progress)),
+  }
+  return JSON.parse(JSON.stringify(toDoc(state))) as Obj // no `undefined` (Firestore rejects it)
+}
+
 /** A shared document back in the stores' shape (unvalidated: `apply` validates). */
 export function fromDoc(raw: unknown): SharedState {
   const d = obj(raw)

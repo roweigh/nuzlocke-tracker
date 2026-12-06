@@ -368,6 +368,26 @@ describe('leaving and links', () => {
     expect(b.share.error).toMatch(/older version/)
   })
 
+  it('upgrades a version-1 run and opens it with its data', async () => {
+    const id = 'z'.repeat(20)
+    fake.docs.set(id, {
+      v: 1,
+      settings: { runName: 'Old run', soulLink: true },
+      attempts: [{ id: 'run-1', name: 'Run 1' }],
+      encounters: { 'run-1': { 'route-1': pair('patrat', 'Pat') } },
+      progress: { 'run-1': ['cheren'] },
+    })
+    const b = device()
+    await b.share.join(id)
+    await settle()
+
+    expect(b.share.status).toBe('live')
+    expect(fake.docs.get(id)!.v).toBe(2)
+    expect(b.on(() => useSettingsStore().runName)).toBe('Old run')
+    expect(b.on(() => useEncountersStore().get('route-1'))?.nickname).toBe('Pat')
+    expect(b.on(() => useProgressStore().isBeaten('cheren'))).toBe(true)
+  })
+
   it('joins from ?run= on startup, and reconnects after a reload', async () => {
     const a = device()
     a.save('route-1', pair('patrat'))

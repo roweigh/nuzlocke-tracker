@@ -19,6 +19,7 @@ import {
   stateLeaves,
   subtree,
   toDoc,
+  upgradeDoc,
   type Leaf,
   type Leaves,
   type Path,
@@ -140,6 +141,8 @@ export const useShareStore = defineStore('share', () => {
   let committing = false
   let retryTimer: ReturnType<typeof setTimeout> | undefined
   let retryDelay = RETRY_MIN_MS
+  /** The run being rewritten from an older format (once per run). */
+  let upgrading: string | null = null
 
   const localLeaves = () => stateLeaves(capture(stores))
 
@@ -175,6 +178,18 @@ export const useShareStore = defineStore('share', () => {
 
   function onSnapshot(data: unknown) {
     if (!isCurrentDoc(data)) {
+      // An older run: rewrite it in the current format once; the next snapshot opens it.
+      const upgraded = upgradeDoc(data)
+      const id = shareId.value
+      if (upgraded && remote && id && upgrading !== id) {
+        upgrading = id
+        status.value = 'connecting'
+        remote.create(id, upgraded).catch((e: unknown) => {
+          reset()
+          fail(`Couldn't upgrade the shared run: ${message(e)}`)
+        })
+        return
+      }
       reset()
       return fail('This shared run was made by an older version of the app and can’t be opened.')
     }

@@ -3,6 +3,7 @@ import { mdiSkull, mdiStarFourPoints } from '@mdi/js'
 import { formatSlug } from '@/api/pokeapi'
 import { usePokemonTypes } from '@/composables/usePokemonTypes'
 import type { PlayerPokemon } from '@/stores/encounters'
+import BaseIcon from './base/BaseIcon.vue'
 import PokemonSprite from './PokemonSprite.vue'
 import TypeChips from './TypeChips.vue'
 
@@ -50,14 +51,10 @@ const { types, loading } = usePokemonTypes(() => props.pokemon?.speciesId)
       role="img"
       aria-label="Fainted in battle"
     >
-      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-        <path :d="mdiSkull" fill="currentColor" />
-      </svg>
+      <BaseIcon :icon="mdiSkull" />
     </span>
     <span v-if="pokemon?.shiny" class="shiny-star" title="Shiny" role="img" aria-label="Shiny">
-      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-        <path :d="mdiStarFourPoints" fill="currentColor" />
-      </svg>
+      <BaseIcon :icon="mdiStarFourPoints" />
     </span>
   </component>
 

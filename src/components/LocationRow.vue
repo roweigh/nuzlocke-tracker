@@ -11,6 +11,7 @@ import {
 import { useSettingsStore } from '@/stores/settings'
 import { useShareStore } from '@/stores/share'
 import { mdiDelete, mdiPackageVariant, mdiPokeball, mdiSkull } from '@mdi/js'
+import BaseIcon from './base/BaseIcon.vue'
 import EncounterDialog from './EncounterDialog.vue'
 import PanelMon from './PanelMon.vue'
 import PokemonDialog from './PokemonDialog.vue'
@@ -279,9 +280,7 @@ function onSavePokemon(pokemon: PlayerPokemon) {
               :disabled="outcomeDisabled(o.outcome)"
               @click="onOutcome(o.outcome)"
             >
-              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path :d="o.icon" fill="currentColor" />
-              </svg>
+              <BaseIcon :icon="o.icon" />
             </button>
             <button
               type="button"
@@ -290,9 +289,7 @@ function onSavePokemon(pokemon: PlayerPokemon) {
               title="Clear encounter"
               @click="store.remove(slug)"
             >
-              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path :d="mdiDelete" fill="currentColor" />
-              </svg>
+              <BaseIcon :icon="mdiDelete" />
             </button>
           </span>
         </div>

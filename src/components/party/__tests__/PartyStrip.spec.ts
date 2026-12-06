@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia, type Pinia } from 'pinia'
-import PartyStrip from '../PartyStrip.vue'
+import CurrentParty from '../CurrentParty.vue'
 import BoxPickerDialog from '../BoxPickerDialog.vue'
 import { getPokemonTypes } from '@/api/pokeapi'
 import { useEncountersStore, type Encounter } from '@/stores/encounters'
@@ -66,9 +66,9 @@ function seedParty() {
 }
 
 const mountStrip = (player: 0 | 1) =>
-  mount(PartyStrip, { props: { player }, global: { plugins: [pinia] } })
+  mount(CurrentParty, { props: { player }, global: { plugins: [pinia] } })
 
-describe('PartyStrip', () => {
+describe('CurrentParty', () => {
   it('shows the player name (small, no count) and six slots', () => {
     const wrapper = mountStrip(0)
 
@@ -82,7 +82,7 @@ describe('PartyStrip', () => {
     expect(wrapper.findAll('li')).toHaveLength(6)
     expect(wrapper.findAll('.slot.empty')).toHaveLength(6)
     // Empty slots show a Poké Ball placeholder (with 'Empty' for screen readers).
-    expect(wrapper.findAll('.slot.empty svg.pokeball')).toHaveLength(6)
+    expect(wrapper.findAll('.slot.empty svg')).toHaveLength(6)
     expect(wrapper.get('.slot.empty').text()).toBe('Empty')
   })
 
@@ -101,8 +101,8 @@ describe('PartyStrip', () => {
     expect(leftSlots[1]!.get('.name').text()).toBe('Mr Mime')
     expect(leftSlots[1]!.get('.slot').attributes('title')).toBe('Mr Mime')
     expect(left.findAll('.slot.empty')).toHaveLength(4)
-    expect(left.findAll('svg.pokeball')).toHaveLength(4)
-    expect(leftSlots[0]!.find('svg.pokeball').exists()).toBe(false)
+    expect(left.findAll('.slot.empty svg')).toHaveLength(4)
+    expect(leftSlots[0]!.find('svg').exists()).toBe(false)
 
     // Same pairs, same slots, other player's side.
     const rightSlots = right.findAll('li')

@@ -15,9 +15,10 @@ import { STARTER_NAME, STARTER_SLUG } from '@/data/progression/starter'
 import { B2W2_LEVEL_CAPS, type LevelCap } from '@/data/progression/b2w2LevelCaps'
 import { TYPE_COLORS } from '@/data/typeColors'
 import AttemptTabs from '@/components/AttemptTabs.vue'
+import BaseIcon from '@/components/base/BaseIcon.vue'
 import LevelCapRow from '@/components/LevelCapRow.vue'
 import LocationRow from '@/components/LocationRow.vue'
-import PartyStrip from '@/components/party/PartyStrip.vue'
+import CurrentParty from '@/components/party/CurrentParty.vue'
 import RunSettingsDialog from '@/components/RunSettingsDialog.vue'
 import RunStatsDialog from '@/components/RunStatsDialog.vue'
 import ShareDialog from '@/components/ShareDialog.vue'
@@ -128,8 +129,8 @@ onMounted(() => {
 <template>
   <section>
     <div class="party-strips">
-      <PartyStrip :player="0" />
-      <PartyStrip v-if="settings.soulLink" :player="1" />
+      <CurrentParty :player="0" />
+      <CurrentParty v-if="settings.soulLink" :player="1" />
     </div>
 
     <p v-if="error" class="error">
@@ -173,9 +174,7 @@ onMounted(() => {
             title="Share run"
             @click="shareOpen = true"
           >
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <path :d="mdiShareVariant" fill="currentColor" />
-            </svg>
+            <BaseIcon :icon="mdiShareVariant" />
           </button>
           <button
             type="button"
@@ -184,9 +183,7 @@ onMounted(() => {
             title="Suggest team"
             @click="suggestOpen = true"
           >
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <path :d="mdiAccountGroup" fill="currentColor" />
-            </svg>
+            <BaseIcon :icon="mdiAccountGroup" />
           </button>
           <button
             type="button"
@@ -195,9 +192,7 @@ onMounted(() => {
             title="Run stats"
             @click="statsOpen = true"
           >
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <path :d="mdiChartBar" fill="currentColor" />
-            </svg>
+            <BaseIcon :icon="mdiChartBar" />
           </button>
           <button
             v-if="!share.guest"
@@ -207,9 +202,7 @@ onMounted(() => {
             title="Run settings"
             @click="settingsOpen = true"
           >
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <path :d="mdiCog" fill="currentColor" />
-            </svg>
+            <BaseIcon :icon="mdiCog" />
           </button>
         </span>
       </div>

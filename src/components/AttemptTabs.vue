@@ -2,6 +2,7 @@
 import { mdiClose, mdiPlus } from '@mdi/js'
 import { useAttemptsStore } from '@/stores/attempts'
 import { useShareStore } from '@/stores/share'
+import BaseIcon from './base/BaseIcon.vue'
 
 /** One tab per attempt ("Run 1", "Run 2", …) plus a button to start a new one. */
 const attempts = useAttemptsStore()
@@ -47,9 +48,7 @@ defineExpose({ tabId })
           :title="`Delete ${a.name}`"
           @click="onDelete(a.id, a.name)"
         >
-          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-            <path :d="mdiClose" fill="currentColor" />
-          </svg>
+          <BaseIcon :icon="mdiClose" />
         </button>
       </span>
     </div>
@@ -61,9 +60,7 @@ defineExpose({ tabId })
       title="New attempt"
       @click="attempts.add()"
     >
-      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-        <path :d="mdiPlus" fill="currentColor" />
-      </svg>
+      <BaseIcon :icon="mdiPlus" />
     </button>
   </div>
 </template>

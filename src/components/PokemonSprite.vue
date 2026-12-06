@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { mdiShimmer } from '@mdi/js'
 import { spriteUrl } from '@/api/pokeapi'
+import BaseIcon from './base/BaseIcon.vue'
 
 /**
  * A Pokémon's sprite. Shiny Pokémon use the shiny sprite; if there isn't one, the normal sprite is
@@ -43,9 +44,7 @@ function onError() {
       role="img"
       aria-label="Shiny"
     >
-      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-        <path :d="mdiShimmer" fill="currentColor" />
-      </svg>
+      <BaseIcon :icon="mdiShimmer" />
     </span>
   </span>
 </template>

@@ -7,6 +7,7 @@ import { useFixedPopup } from '@/composables/useFixedPopup'
 import { usePokemonTypes } from '@/composables/usePokemonTypes'
 import type { PlayerPokemon } from '@/stores/encounters'
 
+import BaseIcon from '../base/BaseIcon.vue'
 import PokemonSprite from '../PokemonSprite.vue'
 import TypeChips from '../TypeChips.vue'
 
@@ -69,16 +70,12 @@ const { types } = usePokemonTypes(() => props.pokemon?.speciesId)
       @blur="showTip = false"
       @keydown.esc="showTip = false"
     >
-      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-        <path :d="mdiAlert" fill="currentColor" />
-      </svg>
+      <BaseIcon :icon="mdiAlert" />
     </button>
 
     <div v-if="clash && showTip" :id="tipId" role="tooltip" class="clash-tip" :style="tipStyle">
       <div class="tip-head">
-        <svg class="tip-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-          <path :d="mdiAlert" fill="currentColor" />
-        </svg>
+        <BaseIcon class="tip-icon" :icon="mdiAlert" />
         <span class="tip-title">Duplicate type</span>
         <TypeChips :types="clashTypes" />
       </div>
@@ -125,9 +122,7 @@ const { types } = usePokemonTypes(() => props.pokemon?.speciesId)
       @keydown.enter.prevent="activate"
       @keydown.space.prevent="activate"
     >
-      <svg class="pokeball" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-        <path :d="mdiPokeball" fill="currentColor" />
-      </svg>
+      <BaseIcon :icon="mdiPokeball" />
     </div>
     <span class="sr-only">Empty</span>
   </div>

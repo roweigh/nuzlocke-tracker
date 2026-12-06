@@ -7,7 +7,7 @@
   --color-primary: hsla(160, 100%, 30%, 1);
   --color-error: #d33;
 
-  /* Width of the pinned party strips on wide screens (see party/PartyStrip.vue). */
+  /* Width of the pinned party strips on wide screens (see party/CurrentParty.vue). */
   --party-strip-width: 13rem;
   /* Opacity of the red skull over the Pokémon that actually fainted (expanded panel sprite). */
   --culprit-opacity: 0.4;

@@ -3,6 +3,7 @@ import { onMounted, onUnmounted, ref, useId } from 'vue'
 import { mdiGoogle } from '@mdi/js'
 import { useAuthStore } from '@/stores/auth'
 import { useShareStore } from '@/stores/share'
+import BaseIcon from './base/BaseIcon.vue'
 
 /**
  * Share this run live: sign in with Google, create a link (random ID) that anyone signed in can
@@ -123,9 +124,7 @@ onUnmounted(() => clearTimeout(copiedTimer))
           :disabled="auth.busy || !auth.ready"
           @click="auth.signIn()"
         >
-          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-            <path :d="mdiGoogle" fill="currentColor" />
-          </svg>
+          <BaseIcon :icon="mdiGoogle" />
           {{ auth.busy ? 'Signing in…' : 'Sign in with Google' }}
         </button>
         <button

@@ -1,0 +1,22 @@
+rules_version = '2';
+
+// Shared runs: the random 20-character ID in the link is the only key. Anyone who has a link can
+// read and edit that run; nobody can list runs (so IDs can't be discovered) or delete them.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /runs/{runId} {
+      function validId() {
+        return runId.matches('^[A-Za-z0-9]{20}$');
+      }
+      function validShape() {
+        return request.resource.data.keys().hasOnly(
+          ['v', 'settings', 'attempts', 'encounters', 'progress', 'updatedAt']
+        );
+      }
+
+      allow get: if validId();
+      allow create, update: if validId() && validShape();
+      allow list, delete: if false;
+    }
+  }
+}

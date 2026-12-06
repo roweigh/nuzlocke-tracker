@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watchEffect } from 'vue'
-import { mdiAccountGroup, mdiChartBar, mdiCog } from '@mdi/js'
+import { mdiAccountGroup, mdiChartBar, mdiCog, mdiShareVariant } from '@mdi/js'
 import {
   formatSlug,
   getRegion,
@@ -20,11 +20,13 @@ import LocationRow from '@/components/LocationRow.vue'
 import PartyStrip from '@/components/PartyStrip.vue'
 import RunSettingsDialog from '@/components/RunSettingsDialog.vue'
 import RunStatsDialog from '@/components/RunStatsDialog.vue'
+import ShareDialog from '@/components/ShareDialog.vue'
 import TeamSuggestDialog from '@/components/TeamSuggestDialog.vue'
 import { useEncountersStore } from '@/stores/encounters'
 import { useProgressStore } from '@/stores/progress'
 import { useAttemptsStore } from '@/stores/attempts'
 import { useSettingsStore } from '@/stores/settings'
+import { useShareStore } from '@/stores/share'
 
 const REGION_ID = 5
 
@@ -32,7 +34,23 @@ const encounters = useEncountersStore()
 const progress = useProgressStore()
 const settings = useSettingsStore()
 const attempts = useAttemptsStore()
+const share = useShareStore()
 
+const shareOpen = ref(false)
+
+/** The shared-run pill: Live, Saving…, Offline · N unsaved, … */
+const pillText = computed(() => {
+  switch (share.status) {
+    case 'live':
+      return share.unsaved ? 'Saving…' : 'Live'
+    case 'connecting':
+      return 'Connecting…'
+    case 'offline':
+      return share.unsaved ? `Offline · ${share.unsaved} unsaved` : 'Offline'
+    default:
+      return 'Not connected'
+  }
+})
 const settingsOpen = ref(false)
 const statsOpen = ref(false)
 const suggestOpen = ref(false)
@@ -85,6 +103,8 @@ onMounted(() => {
   listSpecies().catch(() => {})
   // Older saved Pokémon may lack their primary type (needed for the dupe-type clause).
   encounters.fillMissingTypes()
+  // Join a `?run=` share link, or reconnect to the shared run this browser was in.
+  share.init()
 })
 </script>
 
@@ -114,7 +134,28 @@ onMounted(() => {
           Next cap · Lv {{ progress.nextCap.level }} · {{ progress.nextCap.name }}
         </span>
         <span v-else class="next-cap done" aria-live="polite">All caps cleared</span>
+        <button
+          v-if="share.shareId"
+          type="button"
+          class="live-pill"
+          :class="[share.status, { saving: share.status === 'live' && share.unsaved }]"
+          :title="share.error ?? 'Shared run: click for the link'"
+          @click="shareOpen = true"
+        >
+          <span class="dot" aria-hidden="true" />{{ pillText }}
+        </button>
         <span class="title-actions">
+          <button
+            type="button"
+            class="icon-button share-run"
+            aria-label="Share run"
+            title="Share run"
+            @click="shareOpen = true"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path :d="mdiShareVariant" fill="currentColor" />
+            </svg>
+          </button>
           <button
             type="button"
             class="icon-button suggest-team"
@@ -150,6 +191,21 @@ onMounted(() => {
           </button>
         </span>
       </div>
+      <p v-if="share.conflicts.length" class="conflict-notice" role="alert">
+        <span>
+          <strong>Not saved:</strong> someone else changed {{ share.conflicts.join(', ') }} at the
+          same time, so their version was kept.
+        </span>
+        <button
+          type="button"
+          class="dismiss"
+          aria-label="Dismiss"
+          @click="share.dismissConflicts()"
+        >
+          ×
+        </button>
+      </p>
+      <ShareDialog v-if="shareOpen" @close="shareOpen = false" />
       <TeamSuggestDialog v-if="suggestOpen" @close="suggestOpen = false" />
       <RunStatsDialog v-if="statsOpen" @close="statsOpen = false" />
       <RunSettingsDialog v-if="settingsOpen" @close="settingsOpen = false" />
@@ -256,6 +312,63 @@ h2 {
   height: 0.55rem;
   border-radius: 50%;
   background: var(--type);
+}
+
+/* Shared run status: green when live, amber while connecting, red when offline. */
+.live-pill {
+  --live: hsl(145, 63%, 42%);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.15rem 0.6rem;
+  border: 1px solid var(--live);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-text);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.live-pill.connecting,
+.live-pill.saving {
+  --live: hsl(38, 95%, 50%);
+}
+
+.live-pill.error,
+.live-pill.offline {
+  --live: hsl(0, 65%, 48%);
+}
+
+/* Edits refused because someone else changed the same thing first. */
+.conflict-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid hsl(38, 95%, 50%);
+  border-radius: 8px;
+  background: color-mix(in srgb, hsl(38, 95%, 50%) 12%, transparent);
+  font-size: 0.9rem;
+}
+
+.conflict-notice span {
+  flex: 1;
+}
+
+.conflict-notice .dismiss {
+  padding: 0 0.4rem;
+  border: 0;
+  background: transparent;
+  font-size: 1.1rem;
+  line-height: 1.2;
+}
+
+.live-pill .dot {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: var(--live);
 }
 
 .next-cap.done {

@@ -11,14 +11,16 @@ export const PROGRESS_KEY = 'nuzlocke-tracker:b2w2:soul-link:progress'
 const strings = (v: unknown): string[] =>
   Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []
 
+/** Every attempt's beaten bosses, from untrusted data (saved JSON or a shared run). */
+export function parseAllProgress(parsed: unknown): Record<string, string[]> {
+  if (!parsed || typeof parsed !== 'object') return {}
+  return Object.fromEntries(Object.entries(parsed).map(([id, beaten]) => [id, strings(beaten)]))
+}
+
 function load(): Record<string, string[]> {
   try {
     const raw = localStorage.getItem(PROGRESS_ATTEMPTS_KEY)
-    if (raw) {
-      const parsed: unknown = JSON.parse(raw)
-      if (!parsed || typeof parsed !== 'object') return {}
-      return Object.fromEntries(Object.entries(parsed).map(([id, beaten]) => [id, strings(beaten)]))
-    }
+    if (raw) return parseAllProgress(JSON.parse(raw))
     const old = localStorage.getItem(PROGRESS_KEY)
     if (!old) return {}
     localStorage.removeItem(PROGRESS_KEY)
@@ -70,7 +72,12 @@ export const useProgressStore = defineStore('progress', () => {
   /** The first boss (in battle order) not yet beaten: the level cap to stay under. */
   const nextCap = computed(() => B2W2_LEVEL_CAPS.find((c) => !isBeaten(c.id)) ?? null)
 
-  return { beaten, isBeaten, toggle, nextCap }
+  /** Replaces every attempt's progress (e.g. from a shared run). */
+  function replaceAll(next: Record<string, string[]>) {
+    all.value = { ...next }
+  }
+
+  return { all, replaceAll, beaten, isBeaten, toggle, nextCap }
 })
 
 // Hot-reload this store in dev (otherwise new actions only appear after a full page reload).

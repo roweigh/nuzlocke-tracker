@@ -9,7 +9,7 @@ export type TeamRanking = 'level' | 'closest'
 /** Name of the (current) run until it's renamed. */
 export const DEFAULT_RUN_NAME = 'Unova — Black 2 / White 2'
 
-interface Settings {
+export interface Settings {
   playerNames: [string, string]
   /** Soul link (two players, linked encounters) or a regular single-player nuzlocke. */
   soulLink: boolean
@@ -31,7 +31,16 @@ const defaults = (): Settings => ({
 function load(): Settings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY)
-    const parsed = raw ? (JSON.parse(raw) as Partial<Settings>) : {}
+    return parseSettings(raw ? JSON.parse(raw) : {})
+  } catch {
+    return defaults()
+  }
+}
+
+/** Valid settings from untrusted data (saved JSON or a shared run), with defaults for the rest. */
+export function parseSettings(value: unknown): Settings {
+  try {
+    const parsed = (value && typeof value === 'object' ? value : {}) as Partial<Settings>
     const d = defaults()
     const names = parsed.playerNames
     return {
@@ -91,7 +100,16 @@ export const useSettingsStore = defineStore('settings', () => {
     return playerNames.value[i].trim() || `Player ${i + 1}`
   }
 
-  return { playerNames, soulLink, randomized, teamRanking, runName, players, displayName }
+  /** Replaces every setting (e.g. from a shared run). */
+  function replace(next: Settings) {
+    playerNames.value = [...next.playerNames]
+    soulLink.value = next.soulLink
+    randomized.value = next.randomized
+    teamRanking.value = next.teamRanking
+    runName.value = next.runName
+  }
+
+  return { playerNames, soulLink, randomized, teamRanking, runName, players, displayName, replace }
 })
 
 // Hot-reload this store in dev (otherwise new actions only appear after a full page reload).

@@ -21,14 +21,22 @@ const defaults = (): Saved => ({
   activeId: FIRST_ATTEMPT_ID,
 })
 
+/** Well-formed attempts from untrusted data (may be empty). */
+export function parseAttempts(value: unknown): Attempt[] {
+  return Array.isArray(value)
+    ? value
+        .filter(
+          (a): a is Attempt =>
+            !!a && typeof a === 'object' && typeof a.id === 'string' && typeof a.name === 'string',
+        )
+        .map((a) => ({ id: a.id, name: a.name }))
+    : []
+}
+
 function load(): Saved {
   try {
     const parsed = JSON.parse(localStorage.getItem(ATTEMPTS_KEY) ?? 'null') as Partial<Saved> | null
-    const attempts = Array.isArray(parsed?.attempts)
-      ? parsed.attempts.filter(
-          (a): a is Attempt => !!a && typeof a.id === 'string' && typeof a.name === 'string',
-        )
-      : []
+    const attempts = parseAttempts(parsed?.attempts)
     if (!attempts.length) return defaults()
     const activeId = attempts.some((a) => a.id === parsed?.activeId)
       ? parsed!.activeId!
@@ -90,7 +98,17 @@ export const useAttemptsStore = defineStore('attempts', () => {
     return true
   }
 
-  return { attempts, activeId, active, select, add, remove }
+  /**
+   * Replaces the tab list (e.g. from a shared run). The selection is per device: it stays put if
+   * that run still exists, else the first run is selected. An empty list falls back to "Run 1".
+   */
+  function replace(next: Attempt[]) {
+    const list = next.length ? next : defaults().attempts
+    attempts.value = list
+    if (!list.some((a) => a.id === activeId.value)) activeId.value = list[0]!.id
+  }
+
+  return { attempts, activeId, active, select, add, remove, replace }
 })
 
 // Hot-reload this store in dev (otherwise new actions only appear after a full page reload).

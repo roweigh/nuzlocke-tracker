@@ -4,9 +4,11 @@ import { createPinia } from 'pinia'
 import HomeView from '../HomeView.vue'
 import RunSettingsDialog from '@/components/RunSettingsDialog.vue'
 import RunStatsDialog from '@/components/RunStatsDialog.vue'
+import ShareDialog from '@/components/ShareDialog.vue'
 import TeamSuggestDialog from '@/components/TeamSuggestDialog.vue'
 import { BASE_URL, clearCache } from '@/api/pokeapi'
 import { useSettingsStore } from '@/stores/settings'
+import { useShareStore } from '@/stores/share'
 import { useEncountersStore } from '@/stores/encounters'
 
 type FetchStub = (url: string) => Promise<unknown>
@@ -124,6 +126,7 @@ describe('HomeView', () => {
     const actions = wrapper.get('.title-row').element.lastElementChild!
     expect(actions.classList.contains('title-actions')).toBe(true)
     expect([...actions.children].map((b) => b.classList[1])).toEqual([
+      'share-run',
       'suggest-team',
       'run-stats',
       'run-settings',
@@ -132,6 +135,38 @@ describe('HomeView', () => {
 
     await wrapper.get('button.run-settings').trigger('click')
     expect(wrapper.findComponent(RunSettingsDialog).exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('opens the share dialog, with no Live pill until the run is shared', async () => {
+    const { wrapper } = await mountHome()
+
+    expect(wrapper.find('.live-pill').exists()).toBe(false)
+    await wrapper.get('button.share-run').trigger('click')
+    expect(wrapper.findComponent(ShareDialog).exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('shows the shared-run pill state and refused-edit notices', async () => {
+    const { wrapper, pinia } = await mountHome()
+    const share = useShareStore(pinia)
+
+    share.shareId = 'A'.repeat(20)
+    share.status = 'live'
+    await flushPromises()
+    expect(wrapper.get('.live-pill').text()).toBe('Live')
+    share.unsaved = 2
+    await flushPromises()
+    expect(wrapper.get('.live-pill').text()).toBe('Saving…')
+    share.status = 'offline'
+    await flushPromises()
+    expect(wrapper.get('.live-pill').text()).toBe('Offline · 2 unsaved')
+
+    share.conflicts = ['Route 4 (Run 1)']
+    await flushPromises()
+    expect(wrapper.get('.conflict-notice').text()).toContain('Route 4 (Run 1)')
+    await wrapper.get('.conflict-notice .dismiss').trigger('click')
+    expect(wrapper.find('.conflict-notice').exists()).toBe(false)
     wrapper.unmount()
   })
 

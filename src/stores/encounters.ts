@@ -71,9 +71,12 @@ export const STORAGE_KEY = 'nuzlocke-tracker:b2w2:soul-link:encounters'
 /** Pre-soul-link single-Pokémon data; discarded on load. */
 export const LEGACY_STORAGE_KEY = 'nuzlocke-tracker:b2w2:encounters'
 
+const STATUSES: readonly EncounterStatus[] = ['caught', 'fainted', 'missed']
+
 const isEncounter = (v: unknown): v is Encounter =>
   !!v &&
   typeof v === 'object' &&
+  STATUSES.includes((v as Encounter).status) &&
   Array.isArray((v as Encounter).players) &&
   (v as Encounter).players.length === 2
 
@@ -85,17 +88,19 @@ function validEncounters(parsed: unknown): Encounters {
   return Object.fromEntries(Object.entries(parsed).filter(([, v]) => isEncounter(v)))
 }
 
+/** Every attempt's well-formed encounters, from untrusted data (saved JSON or a shared run). */
+export function parseAllEncounters(parsed: unknown): Record<string, Encounters> {
+  if (!parsed || typeof parsed !== 'object') return {}
+  return Object.fromEntries(
+    Object.entries(parsed).map(([id, encounters]) => [id, validEncounters(encounters)]),
+  )
+}
+
 function load(): Record<string, Encounters> {
   try {
     localStorage.removeItem(LEGACY_STORAGE_KEY)
     const raw = localStorage.getItem(ATTEMPTS_STORAGE_KEY)
-    if (raw) {
-      const parsed: unknown = JSON.parse(raw)
-      if (!parsed || typeof parsed !== 'object') return {}
-      return Object.fromEntries(
-        Object.entries(parsed).map(([id, encounters]) => [id, validEncounters(encounters)]),
-      )
-    }
+    if (raw) return parseAllEncounters(JSON.parse(raw))
     // Older single-attempt data becomes the first attempt.
     const old = localStorage.getItem(STORAGE_KEY)
     if (!old) return {}
@@ -150,6 +155,13 @@ export const useEncountersStore = defineStore('encounters', () => {
     },
     { deep: true },
   )
+
+  /** Replaces every attempt's encounters (e.g. from a shared run). */
+  function replaceAll(next: Record<string, Encounters>) {
+    const copy = { ...next }
+    for (const a of attempts.attempts) copy[a.id] ??= {}
+    all.value = copy
+  }
 
   function get(slug: string): Encounter | undefined {
     return encounters.value[slug]
@@ -327,6 +339,8 @@ export const useEncountersStore = defineStore('encounters', () => {
   )
 
   return {
+    all,
+    replaceAll,
     encounters,
     get,
     save,

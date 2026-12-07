@@ -11,7 +11,7 @@ describe('BaseButton', () => {
   })
 
   it('passes on attributes and clicks', async () => {
-    const onClick = vi.fn()
+    const onClick = vi.fn<() => void>()
     const wrapper = mount(BaseButton, {
       props: { variant: 'primary' },
       attrs: { type: 'submit', form: 'my-form', onClick },

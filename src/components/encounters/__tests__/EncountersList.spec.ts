@@ -30,11 +30,7 @@ beforeEach(() => {
   pinia = createPinia()
   setActivePinia(pinia)
   scrolledTo = []
-  vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (
-    this: Element,
-    options,
-  ) {
-    expect(options).toEqual({ block: 'center' })
+  vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
     scrolledTo.push((this as HTMLElement).dataset.cap)
   })
 })
@@ -53,6 +49,7 @@ describe('EncountersList: scrolling to the upcoming trainer', () => {
     useProgressStore().toggle('cheren')
     mountList()
     expect(scrolledTo).toEqual(['roxie'])
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({ block: 'center' })
 
     useProgressStore().toggle('roxie')
     await nextTick()

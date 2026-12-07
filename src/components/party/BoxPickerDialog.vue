@@ -222,7 +222,7 @@ function confirm() {
 .name {
   max-width: 100%;
   overflow: hidden;
-  font-size: 0.75rem;
+  font-size: var(--text-xs);
   font-weight: 600;
   line-height: 1.1;
   text-overflow: ellipsis;
@@ -231,7 +231,7 @@ function confirm() {
 
 .count {
   margin-right: auto;
-  font-size: 0.8rem;
+  font-size: var(--text-xs);
   opacity: 0.7;
   font-variant-numeric: tabular-nums;
 }

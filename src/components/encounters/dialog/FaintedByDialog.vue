@@ -62,7 +62,7 @@ function label(i: 0 | 1): string {
 
 <style scoped>
 .hint {
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
   opacity: 0.7;
 }
 
@@ -103,7 +103,7 @@ function label(i: 0 | 1): string {
 }
 
 .label {
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
   font-weight: 600;
   text-align: center;
 }

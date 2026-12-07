@@ -105,7 +105,7 @@ function onAdd(slugs: string[]) {
 /* The player's name: small and uppercase. */
 .strip-name {
   overflow: hidden;
-  font-size: 0.75rem;
+  font-size: var(--text-xs);
   font-weight: 600;
   letter-spacing: 0.05em;
   text-overflow: ellipsis;

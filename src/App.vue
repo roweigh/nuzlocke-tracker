@@ -20,7 +20,7 @@ import { RouterView } from 'vue-router'
 }
 
 .app-header h1 {
-  font-size: 1.5rem;
+  font-size: var(--text-xl);
   font-weight: 600;
 }
 </style>

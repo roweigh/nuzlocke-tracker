@@ -385,7 +385,7 @@ button:focus-visible {
 }
 
 .name {
-  font-weight: 500;
+  font-weight: 600;
   text-align: center;
 }
 
@@ -428,7 +428,7 @@ button:focus-visible {
   display: flex;
   align-items: center;
   /* As tall as the nature's line (font size × line height), so the buttons centre on it. */
-  height: calc(0.85rem * 1.35);
+  height: calc(var(--text-sm) * 1.35);
   gap: 0.35rem;
 }
 
@@ -506,7 +506,7 @@ button:focus-visible {
   background: none;
   color: var(--color-text);
   font: inherit;
-  font-size: 1.05rem;
+  font-size: var(--text-lg);
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -524,7 +524,7 @@ button:focus-visible {
 
 .nickname.placeholder {
   font-style: italic;
-  font-weight: 500;
+  font-weight: 600;
   opacity: 0.6;
 }
 
@@ -537,7 +537,7 @@ button:focus-visible {
   background: var(--color-background);
   color: var(--color-text);
   font: inherit;
-  font-size: 1.05rem;
+  font-size: var(--text-lg);
   font-weight: 600;
   text-align: center;
 }

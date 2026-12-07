@@ -151,7 +151,7 @@ const pct = (r: Row) => (r.max ? (r.value / r.max) * 100 : 0)
   padding: 0.35rem 0.75rem;
   border: 1px solid var(--color-border);
   background: var(--color-background-soft);
-  font-size: 0.9rem;
+  font-size: var(--text-sm);
   text-align: center;
   cursor: pointer;
   user-select: none;
@@ -202,7 +202,7 @@ const pct = (r: Row) => (r.max ? (r.value / r.max) * 100 : 0)
 }
 
 h4 {
-  font-size: 0.95rem;
+  font-size: var(--text-md);
   font-weight: 600;
 }
 
@@ -212,7 +212,7 @@ h4 {
   grid-template-columns: 5.5rem 1fr 2rem;
   align-items: center;
   gap: 0.6rem;
-  font-size: 0.9rem;
+  font-size: var(--text-sm);
 }
 
 .label {
@@ -255,11 +255,12 @@ h4 {
 }
 
 .alive-of-caught {
-  font-size: 0.95rem;
+  font-size: var(--text-md);
 }
 
 .alive-of-caught strong {
-  font-size: 1.5rem;
+  font-size: var(--text-xl);
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 </style>

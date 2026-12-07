@@ -17,5 +17,5 @@
 /* De-emphasised secondary text. */
 .muted {
   opacity: 0.6;
-  font-size: 0.9rem;
+  font-size: var(--text-sm);
 }

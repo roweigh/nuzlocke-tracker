@@ -53,7 +53,7 @@ function toggle() {
   <div
     class="cap-row"
     :data-cap="cap.id"
-    :class="{ beaten, next: isNext, readonly: share.guest }"
+    :class="{ beaten, next: isNext, readonly: share.guest, 'soul-link': settings.soulLink }"
     :role="share.guest ? undefined : 'button'"
     :tabindex="share.guest ? undefined : 0"
     :aria-pressed="share.guest ? undefined : beaten"
@@ -144,8 +144,9 @@ function toggle() {
   --zoom: 1.25;
   position: relative;
   flex: none;
-  /* As wide as the scaled sprite, so only the bottom is cropped (never the sides). */
-  width: calc(var(--frame) * var(--zoom));
+  /* As wide as an encounter's sprite (EncounterMon .mon-sprite), so the info lines up with the
+     Pokémon's. Wider than the scaled sprite, so only its bottom is cropped. */
+  width: 144px;
   height: var(--frame);
   overflow: hidden;
   border-radius: 8px;
@@ -189,11 +190,12 @@ function toggle() {
 }
 
 .name {
+  font-size: var(--text-lg);
   font-weight: 600;
 }
 
 .place {
-  font-size: 0.8rem;
+  font-size: var(--text-xs);
   opacity: 0.65;
 }
 
@@ -220,8 +222,15 @@ function toggle() {
   line-height: 1.1;
 }
 
+/* Soul link: centred under player 2's sprite. */
+.soul-link .cap {
+  flex: none;
+  align-items: center;
+  width: 144px;
+}
+
 .cap-label {
-  font-size: 0.65rem;
+  font-size: var(--text-xs);
   font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -229,7 +238,7 @@ function toggle() {
 }
 
 .cap-level {
-  font-size: 1.5rem;
+  font-size: var(--text-2xl);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
@@ -245,9 +254,35 @@ function toggle() {
     --frame: 72px;
   }
 
+  /* Long names and places wrap, instead of pushing the level cap onto its own line. */
+  .info {
+    flex: 1 1 0;
+  }
+
+  .line {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+
+  .spacer {
+    display: none;
+  }
+
   .team {
     order: 5;
     width: 100%;
+  }
+}
+
+/* Phones: the encounters' sprites shrink too, and the level cap has no room to spare. */
+@media (max-width: 560px) {
+  .trainer {
+    width: 96px;
+  }
+
+  .soul-link .cap {
+    align-items: flex-end;
+    width: auto;
   }
 }
 </style>

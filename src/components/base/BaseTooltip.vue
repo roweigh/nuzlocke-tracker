@@ -60,7 +60,7 @@ const trigger = computed(() => ({
   background: var(--color-background);
   box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
   color: var(--color-text);
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
   line-height: 1.35;
   text-align: left;
   pointer-events: none;

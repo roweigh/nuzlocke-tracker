@@ -94,12 +94,12 @@ onMounted(async () => {
   place-items: center;
   aspect-ratio: 4 / 3;
   border: 2px dashed var(--color-border);
-  font-size: 0.9rem;
+  font-size: var(--text-sm);
   opacity: 0.6;
 }
 
 .caption {
-  font-size: 0.9rem;
+  font-size: var(--text-sm);
   text-align: center;
   opacity: 0.8;
 }

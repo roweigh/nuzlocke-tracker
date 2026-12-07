@@ -7,6 +7,15 @@
   --color-primary: hsla(160, 100%, 30%, 1);
   --color-error: #d33;
 
+  /* Font sizes. Weights: 400 for text, 600 for names and headings, 700 for chips and big numbers. */
+  --text-2xl: 2rem; /* level cap */
+  --text-xl: 1.5rem; /* app title, big numbers */
+  --text-lg: 1.15rem; /* run name, dialog titles, nicknames, trainer names */
+  --text-md: 0.9375rem; /* default text, names, section headings */
+  --text-sm: 0.85rem; /* details, labels, notices, hints */
+  --text-xs: 0.75rem; /* captions */
+  --text-2xs: 0.65rem; /* type chips */
+
   /* Width of the pinned party strips on wide screens (see party/CurrentParty.vue). */
   --party-strip-width: 13rem;
   /* Opacity of the red skull over the Pokémon that actually fainted (expanded panel sprite). */

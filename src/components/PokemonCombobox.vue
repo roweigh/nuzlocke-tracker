@@ -290,7 +290,7 @@ input {
   position: sticky;
   top: 0;
   padding: 0.3rem 0.75rem;
-  font-size: 0.75rem;
+  font-size: var(--text-xs);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -328,7 +328,7 @@ input {
 .num {
   min-width: 2.5rem;
   opacity: 0.6;
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
 }
 

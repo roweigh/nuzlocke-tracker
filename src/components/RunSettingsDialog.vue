@@ -106,7 +106,7 @@ function onSave() {
 }
 
 .field > span:first-child {
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
   opacity: 0.8;
 }
 
@@ -120,7 +120,7 @@ input:not([type='checkbox']) {
 }
 
 .hint {
-  font-size: 0.8rem;
+  font-size: var(--text-sm);
   color: #d33;
 }
 
@@ -148,7 +148,7 @@ input:not([type='checkbox']) {
 }
 
 .muted {
-  font-size: 0.8rem;
+  font-size: var(--text-sm);
   opacity: 0.65;
 }
 

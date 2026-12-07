@@ -37,7 +37,7 @@ defineProps<{
   border-radius: 999px;
   background: color-mix(in srgb, var(--type) 18%, transparent);
   color: var(--color-text);
-  font-size: 0.65rem;
+  font-size: var(--text-2xs);
   font-weight: 700;
   line-height: 1.5;
   letter-spacing: 0.02em;

@@ -60,7 +60,7 @@ onMounted(() => dialog.value?.showModal())
 }
 
 h3 {
-  font-size: 1.1rem;
+  font-size: var(--text-lg);
   font-weight: 600;
 }
 

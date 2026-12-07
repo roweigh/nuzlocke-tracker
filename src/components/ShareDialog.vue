@@ -190,7 +190,7 @@ onUnmounted(() => clearTimeout(copiedTimer))
 .note,
 .status,
 .error {
-  font-size: 0.9rem;
+  font-size: var(--text-sm);
 }
 
 .note {
@@ -211,7 +211,7 @@ onUnmounted(() => clearTimeout(copiedTimer))
   background: var(--color-background-soft);
   color: var(--color-text);
   font: inherit;
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
 }
 
 .status {
@@ -247,13 +247,13 @@ onUnmounted(() => clearTimeout(copiedTimer))
 
 .members h4 {
   margin-bottom: 0.3rem;
-  font-size: 0.9rem;
+  font-size: var(--text-md);
   font-weight: 600;
 }
 
 .members ul {
   padding-left: 1.2rem;
-  font-size: 0.9rem;
+  font-size: var(--text-sm);
 }
 
 .you {
@@ -261,7 +261,7 @@ onUnmounted(() => clearTimeout(copiedTimer))
 }
 
 .account {
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
   opacity: 0.85;
 }
 

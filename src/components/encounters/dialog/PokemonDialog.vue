@@ -209,7 +209,7 @@ onMounted(() => {
 }
 
 .evolutions-title {
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
   opacity: 0.8;
 }
 
@@ -250,7 +250,7 @@ onMounted(() => {
 
 .field span,
 .field > label {
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
   opacity: 0.8;
 }
 

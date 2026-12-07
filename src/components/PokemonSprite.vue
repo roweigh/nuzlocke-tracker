@@ -151,12 +151,12 @@ img {
 }
 
 .tip-title {
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .tip-sub {
   margin: 0.4rem 0 0.25rem;
-  font-size: 0.75rem;
+  font-size: var(--text-xs);
   opacity: 0.7;
 }
 
@@ -179,7 +179,7 @@ img {
 }
 
 .tip-player {
-  font-size: 0.8rem;
+  font-size: var(--text-xs);
   opacity: 0.65;
 }
 

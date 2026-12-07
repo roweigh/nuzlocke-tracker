@@ -223,7 +223,7 @@ function useTeam(slugs: string[]) {
   padding: 0.35rem 0.75rem;
   border: 1px solid var(--color-border);
   background: var(--color-background-soft);
-  font-size: 0.9rem;
+  font-size: var(--text-sm);
   text-align: center;
   cursor: pointer;
   user-select: none;
@@ -259,17 +259,17 @@ function useTeam(slugs: string[]) {
 }
 
 .summary {
-  font-size: 0.9rem;
+  font-size: var(--text-sm);
 }
 
 .note {
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
   opacity: 0.75;
 }
 
 .coverage {
   white-space: nowrap;
-  font-size: 0.8rem;
+  font-size: var(--text-xs);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
@@ -300,7 +300,7 @@ function useTeam(slugs: string[]) {
 
 .rank {
   min-width: 1.2rem;
-  font-weight: 700;
+  font-weight: 600;
   opacity: 0.6;
   font-variant-numeric: tabular-nums;
 }
@@ -335,30 +335,26 @@ function useTeam(slugs: string[]) {
   image-rendering: pixelated;
 }
 
-.mon-type :deep(.type) {
-  font-size: 0.55rem;
-}
-
 .ranking {
   opacity: 0.65;
 }
 
 .kept {
   white-space: nowrap;
-  font-size: 0.8rem;
+  font-size: var(--text-xs);
   font-weight: 600;
 }
 
 .level {
   white-space: nowrap;
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
   opacity: 0.8;
 }
 
 .current {
   white-space: nowrap;
-  font-size: 0.8rem;
+  font-size: var(--text-xs);
   font-style: italic;
   opacity: 0.6;
 }

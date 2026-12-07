@@ -214,7 +214,7 @@ onMounted(() => {
 }
 
 h2 {
-  font-size: 1.2rem;
+  font-size: var(--text-lg);
   font-weight: 600;
 }
 
@@ -225,16 +225,6 @@ h2 {
   margin-left: auto;
 }
 
-.party-count {
-  padding: 0.15rem 0.6rem;
-  border: 1px solid hsl(150, 60%, 35%);
-  border-radius: 999px;
-  color: hsl(150, 60%, 35%);
-  font-size: 0.85rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
 .next-cap {
   display: inline-flex;
   align-items: center;
@@ -242,7 +232,7 @@ h2 {
   padding: 0.15rem 0.6rem;
   border: 1px solid hsl(38, 95%, 50%);
   border-radius: 999px;
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
@@ -267,7 +257,8 @@ h2 {
   border-radius: 999px;
   background: transparent;
   color: var(--color-text);
-  font-size: 0.85rem;
+  font-family: inherit;
+  font-size: var(--text-sm);
   font-weight: 600;
 }
 
@@ -291,7 +282,7 @@ h2 {
   border: 1px solid hsl(38, 95%, 50%);
   border-radius: 8px;
   background: color-mix(in srgb, hsl(38, 95%, 50%) 12%, transparent);
-  font-size: 0.9rem;
+  font-size: var(--text-sm);
 }
 
 .conflict-notice span {
@@ -321,7 +312,7 @@ h2 {
   border: 1px solid var(--color-border);
   border-radius: 8px;
   background: var(--color-background-soft);
-  font-size: 0.9rem;
+  font-size: var(--text-sm);
 }
 
 .guest-notice span {
@@ -343,17 +334,6 @@ h2 {
 .next-cap.done::before,
 .next-cap.no-type::before {
   display: none;
-}
-
-.party-count.full {
-  background: hsl(150, 60%, 35%);
-  color: #fff;
-}
-
-h3 {
-  font-size: 1rem;
-  font-weight: 600;
-  margin-bottom: 0.5rem;
 }
 
 button {

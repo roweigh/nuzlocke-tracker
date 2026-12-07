@@ -327,7 +327,7 @@ legend {
 }
 
 .field span {
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
   opacity: 0.8;
 }
 

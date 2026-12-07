@@ -6,9 +6,9 @@ import { TYPES } from '@/data/typeChart'
 import { useEncountersStore } from '@/stores/encounters'
 import { useSettingsStore, type TeamRanking } from '@/stores/settings'
 import { useShareStore } from '@/stores/share'
-import BaseButton from './base/BaseButton.vue'
-import BaseDialog from './base/BaseDialog.vue'
-import TypeChips from './TypeChips.vue'
+import BaseButton from '../../base/BaseButton.vue'
+import BaseDialog from '../../base/BaseDialog.vue'
+import TypeChips from '../../TypeChips.vue'
 
 /**
  * Suggested parties that satisfy the dupe primary-type clause (largest size possible), ranked by

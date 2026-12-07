@@ -2,8 +2,8 @@
 import { computed, ref, useId } from 'vue'
 import { useEncountersStore } from '@/stores/encounters'
 import { useSettingsStore } from '@/stores/settings'
-import BaseButton from './base/BaseButton.vue'
-import BaseDialog from './base/BaseDialog.vue'
+import BaseButton from '../../base/BaseButton.vue'
+import BaseDialog from '../../base/BaseDialog.vue'
 
 /** Run settings: soul link on/off, run name and player names. Changes apply on Save. */
 const emit = defineEmits<{ close: [] }>()

@@ -488,6 +488,17 @@ describe('leaving and links', () => {
     expect(b.slugs()).toEqual(['route-1'])
   })
 
+  it('lets signed-in members leave, but not the owner or guests', async () => {
+    const { a, b } = await shareAndJoin()
+    expect(a.share.owner).toBe(a.auth.user!.uid)
+    expect(a.share.canLeave).toBe(false)
+    expect(b.share.owner).toBe(a.auth.user!.uid)
+    expect(b.share.canLeave).toBe(true)
+
+    await b.signOut()
+    expect(b.share.canLeave).toBe(false)
+  })
+
   it('signing out keeps showing the run, read-only', async () => {
     const { a, b } = await shareAndJoin()
     await b.signOut()

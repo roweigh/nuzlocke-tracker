@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia, type Pinia } from 'pinia'
 import ShareDialog from '../ShareDialog.vue'
+import { useAuthStore } from '@/stores/auth'
 import { useShareStore } from '@/stores/share'
 
 const config = vi.hoisted(() => ({ syncConfigured: true, firebaseConfig: {} }))
@@ -36,10 +37,15 @@ beforeEach(() => {
 })
 
 const mountDialog = async () => {
+  await useAuthStore().init()
   const wrapper = mount(ShareDialog, { global: { plugins: [pinia] } })
   await flushPromises()
   return wrapper
 }
+
+/** The dialog's footer buttons, cancel first. */
+const actions = (wrapper: Awaited<ReturnType<typeof mountDialog>>) =>
+  wrapper.findAll('.actions button').map((b) => b.text())
 
 describe('ShareDialog', () => {
   it('offers to create a link when not shared', async () => {
@@ -50,6 +56,7 @@ describe('ShareDialog', () => {
     expect(wrapper.get('dialog').element.open).toBe(true)
     expect(wrapper.text()).toContain('Anyone with the link can join after signing in with Google')
     expect(wrapper.get('.account').text()).toContain('Signed in as Roy')
+    expect(actions(wrapper)).toEqual(['Close'])
     await wrapper.get('button.create').trigger('click')
     expect(start).toHaveBeenCalledOnce()
   })
@@ -71,44 +78,6 @@ describe('ShareDialog', () => {
     expect(writeText).toHaveBeenCalledWith(link)
     expect(wrapper.get('button.copy').text()).toBe('Copied!')
     vi.unstubAllGlobals()
-  })
-
-  it('asks to sign in with Google first', async () => {
-    authFake.user = null
-    const wrapper = await mountDialog()
-
-    expect(wrapper.find('button.create').exists()).toBe(false)
-    expect(wrapper.find('.account').exists()).toBe(false)
-    await wrapper.get('button.sign-in').trigger('click')
-    await flushPromises()
-    expect(authFake.signIn).toHaveBeenCalledOnce()
-  })
-
-  it('offers to view a shared-run link as a guest when signed out', async () => {
-    authFake.user = null
-    const share = useShareStore()
-    share.pendingRunId = 'B'.repeat(20)
-    const viewAsGuest = vi.spyOn(share, 'viewAsGuest').mockResolvedValue()
-    const wrapper = await mountDialog()
-
-    expect(wrapper.find('button.sign-in').exists()).toBe(true)
-    await wrapper.get('button.view-as-guest').trigger('click')
-    expect(viewAsGuest).toHaveBeenCalledOnce()
-    expect(wrapper.emitted('close')).toHaveLength(1)
-  })
-
-  it('shows a guest the link, and a way to sign in to edit', async () => {
-    authFake.user = null
-    const share = useShareStore()
-    share.shareId = 'A'.repeat(20)
-    share.status = 'live'
-    const wrapper = await mountDialog()
-
-    expect(wrapper.get('.status').text()).toContain('Viewing as a guest')
-    expect(wrapper.find('input.link').exists()).toBe(true)
-    expect(wrapper.find('button.sign-in').exists()).toBe(true)
-    expect(wrapper.find('button.leave').exists()).toBe(true)
-    expect(wrapper.find('button.view-as-guest').exists()).toBe(false)
   })
 
   it("lists the run's members", async () => {
@@ -135,6 +104,30 @@ describe('ShareDialog', () => {
     expect(leave).not.toHaveBeenCalled()
     await wrapper.get('button.leave').trigger('click')
     expect(leave).toHaveBeenCalledOnce()
+    confirm.mockRestore()
+  })
+
+  it('lets the owner share the link, but not leave', async () => {
+    const share = useShareStore()
+    share.shareId = 'A'.repeat(20)
+    share.status = 'live'
+    share.owner = ME.uid
+    const wrapper = await mountDialog()
+
+    expect(wrapper.find('button.copy').exists()).toBe(true)
+    expect(wrapper.find('button.leave').exists()).toBe(false)
+  })
+
+  it('signs out after confirming, and closes', async () => {
+    useShareStore().shareId = 'A'.repeat(20)
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
+    const wrapper = await mountDialog()
+
+    await wrapper.get('button.sign-out').trigger('click')
+    expect(authFake.signOut).not.toHaveBeenCalled()
+    await wrapper.get('button.sign-out').trigger('click')
+    expect(authFake.signOut).toHaveBeenCalledOnce()
+    expect(wrapper.emitted('close')).toHaveLength(1)
     confirm.mockRestore()
   })
 

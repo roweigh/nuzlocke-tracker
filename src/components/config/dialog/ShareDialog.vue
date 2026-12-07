@@ -1,31 +1,22 @@
 <script setup lang="ts">
 import { onUnmounted, ref } from 'vue'
-import { mdiGoogle } from '@mdi/js'
+
 import { useAuthStore } from '@/stores/auth'
 import { useShareStore } from '@/stores/share'
-import BaseButton from './base/BaseButton.vue'
-import BaseDialog from './base/BaseDialog.vue'
-import BaseIcon from './base/BaseIcon.vue'
 
-/**
- * Share this run live: sign in with Google, create a link (random ID) that anyone signed in can
- * open to join and edit the same run, copy it, see who's in it, or leave the shared run.
- */
+import BaseButton from '../../base/BaseButton.vue'
+import BaseDialog from '../../base/BaseDialog.vue'
+
+/** Sharing for someone signed in (signed out, `SignInDialog` shows instead). */
 const emit = defineEmits<{ close: [] }>()
 
 const share = useShareStore()
 const auth = useAuthStore()
-void auth.init()
-
-/** Closes the dialog to show the run, which then loads read-only. */
-function viewAsGuest() {
-  emit('close')
-  void share.viewAsGuest()
-}
 
 function signOut() {
-  if (share.shareId && !window.confirm('Sign out? This also leaves the shared run on this device.'))
-    return
+  const message = "Sign out? You'll still see the shared run, but can't edit it until you sign in."
+  if (share.shareId && !window.confirm(message)) return
+  emit('close')
   void auth.signOut()
 }
 
@@ -73,68 +64,6 @@ onUnmounted(() => clearTimeout(copiedTimer))
       <code>.env.example</code>) and restart the dev server.
     </p>
 
-    <template v-else-if="!auth.user">
-      <p v-if="share.shareId" class="note">
-        Sign in with Google to edit this run. Anyone signed in with the link can edit it.
-      </p>
-      <p v-else-if="share.pendingRunId" class="note">
-        Sign in with Google to edit this shared run, or view it as a guest (read-only).
-      </p>
-      <p v-else class="note">
-        Sign in with Google to share this run or open a shared one. Tracking on this device works
-        without an account.
-      </p>
-      <p v-if="auth.error" class="error" role="alert">{{ auth.error }}</p>
-      <p
-        v-else-if="share.error && !share.shareId && !share.pendingRunId"
-        class="error"
-        role="alert"
-      >
-        {{ share.error }}
-      </p>
-      <template v-if="share.shareId">
-        <div class="link-row">
-          <input
-            class="link"
-            :value="share.link ?? ''"
-            readonly
-            aria-label="Share link"
-            @focus="selectAll"
-          />
-          <BaseButton class="copy" @click="copy">
-            {{ copied ? 'Copied!' : 'Copy' }}
-          </BaseButton>
-        </div>
-        <p class="status" :class="share.status">
-          <span class="dot" aria-hidden="true" />{{
-            share.status === 'live'
-              ? 'Viewing as a guest: you can see changes live, but not edit'
-              : STATUS_TEXT[share.status]
-          }}
-        </p>
-        <p v-if="share.error" class="error" role="alert">{{ share.error }}</p>
-      </template>
-      <BaseButton
-        variant="primary"
-        class="sign-in"
-        :disabled="auth.busy || !auth.ready"
-        @click="auth.signIn()"
-      >
-        <BaseIcon :icon="mdiGoogle" />
-        {{ auth.busy ? 'Signing in…' : 'Sign in with Google' }}
-      </BaseButton>
-      <BaseButton
-        v-if="share.pendingRunId && !share.shareId"
-        class="view-as-guest"
-        @click="viewAsGuest"
-      >
-        View as guest
-      </BaseButton>
-      <BaseButton v-if="share.shareId" variant="danger" class="leave" @click="leave">
-        Leave shared run
-      </BaseButton>
-    </template>
-
     <template v-else-if="!share.shareId">
       <p class="note">
         Creates a link to this tracker. Anyone with the link can join after signing in with Google,
@@ -176,7 +105,9 @@ onUnmounted(() => clearTimeout(copiedTimer))
           </li>
         </ul>
       </div>
-      <BaseButton variant="danger" class="leave" @click="leave">Leave shared run</BaseButton>
+      <BaseButton v-if="share.canLeave" variant="danger" class="leave" @click="leave">
+        Leave shared run
+      </BaseButton>
     </template>
 
     <p v-if="share.configured && auth.user" class="account">
@@ -240,11 +171,6 @@ onUnmounted(() => clearTimeout(copiedTimer))
   background: hsl(0, 65%, 48%);
 }
 
-.sign-in svg {
-  width: 1.1rem;
-  height: 1.1rem;
-}
-
 .members h4 {
   margin-bottom: 0.3rem;
   font-size: var(--text-md);
@@ -276,8 +202,6 @@ onUnmounted(() => clearTimeout(copiedTimer))
 }
 
 .create,
-.sign-in,
-.view-as-guest,
 .leave {
   align-self: flex-start;
 }

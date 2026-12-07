@@ -2,10 +2,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import HomeView from '../HomeView.vue'
-import RunSettingsDialog from '@/components/RunSettingsDialog.vue'
-import RunStatsDialog from '@/components/RunStatsDialog.vue'
-import ShareDialog from '@/components/ShareDialog.vue'
-import TeamSuggestDialog from '@/components/TeamSuggestDialog.vue'
+import RunSettingsDialog from '@/components/config/dialog/RunSettingsDialog.vue'
+import RunStatsDialog from '@/components/config/dialog/RunStatsDialog.vue'
+import ShareDialog from '@/components/config/dialog/ShareDialog.vue'
+import SignInDialog from '@/components/config/dialog/SignInDialog.vue'
+import TeamSuggestDialog from '@/components/config/dialog/TeamSuggestDialog.vue'
 import { BASE_URL, clearCache } from '@/api/pokeapi'
 import { useSettingsStore } from '@/stores/settings'
 import { useShareStore } from '@/stores/share'
@@ -164,7 +165,9 @@ describe('HomeView', () => {
   })
 
   it('opens the share dialog, with no Live pill until the run is shared', async () => {
-    const { wrapper } = await mountHome()
+    const { wrapper, pinia } = await mountHome()
+    await useAuthStore(pinia).init()
+    useAuthStore(pinia).user = { uid: 'me', name: 'Roy', photo: null }
 
     expect(wrapper.find('.live-pill').exists()).toBe(false)
     await wrapper.get('button.share-run').trigger('click')
@@ -177,14 +180,38 @@ describe('HomeView', () => {
     const { wrapper } = await mountHome()
     await flushPromises()
 
-    expect(wrapper.findComponent(ShareDialog).exists()).toBe(true)
-    expect(wrapper.find('button.sign-in').exists()).toBe(true)
+    expect(wrapper.findComponent(SignInDialog).exists()).toBe(true)
+    expect(wrapper.findComponent(ShareDialog).exists()).toBe(false)
 
     // Viewing as a guest closes the dialog to show the run.
     await wrapper.get('button.view-as-guest').trigger('click')
-    expect(wrapper.findComponent(ShareDialog).exists()).toBe(false)
+    expect(wrapper.findComponent(SignInDialog).exists()).toBe(false)
     wrapper.unmount()
     window.history.replaceState(null, '', '/')
+  })
+
+  it('gives guests the same sign-in prompt everywhere, which closes once signed in', async () => {
+    const { wrapper, pinia } = await mountHome()
+    const share = useShareStore(pinia)
+    share.shareId = 'A'.repeat(20)
+    share.status = 'live'
+    await flushPromises()
+
+    for (const button of ['.guest-notice .sign-in', 'button.share-run', 'button.live-pill']) {
+      await wrapper.get(button).trigger('click')
+      expect(wrapper.findComponent(SignInDialog).exists()).toBe(true)
+      expect(wrapper.findComponent(ShareDialog).exists()).toBe(false)
+      await wrapper.get('button.view-as-guest').trigger('click')
+      expect(wrapper.findComponent(SignInDialog).exists()).toBe(false)
+    }
+
+    await wrapper.get('button.share-run').trigger('click')
+    await flushPromises()
+    useAuthStore(pinia).user = { uid: 'me', name: 'Roy', photo: null }
+    await flushPromises()
+    expect(wrapper.findComponent(SignInDialog).exists()).toBe(false)
+    expect(wrapper.findComponent(ShareDialog).exists()).toBe(false)
+    wrapper.unmount()
   })
 
   it('is read-only for a guest viewing a shared run', async () => {

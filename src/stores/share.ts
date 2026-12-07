@@ -108,6 +108,12 @@ function parseMembers(data: unknown): Member[] {
     .sort((a, b) => a.name.localeCompare(b.name))
 }
 
+/** The uid of the run's owner; runs from before sign-in existed have none. */
+function parseOwner(data: unknown): string | null {
+  const owner = (data as { owner?: unknown } | null)?.owner
+  return typeof owner === 'string' ? owner : null
+}
+
 /** An edited group waiting to be saved, with what the server had when the edit began. */
 interface Dirty {
   group: Path
@@ -141,6 +147,8 @@ export const useShareStore = defineStore('share', () => {
   const conflicts = ref<string[]>([])
   /** Who's in the shared run. */
   const members = ref<Member[]>([])
+  /** The uid of whoever created the shared run (null until it loads, or if nobody owns it). */
+  const owner = ref<string | null>(null)
   /** Sharing or joining is waiting for Google sign-in. */
   const needsSignIn = ref(false)
   /** A run's link opened while signed out: it can be viewed as a guest instead. */
@@ -152,6 +160,18 @@ export const useShareStore = defineStore('share', () => {
 
   /** Viewing a shared run signed out: read-only (only signed-in members can edit). */
   const guest = computed(() => !!shareId.value && !auth.user)
+
+  /**
+   * Signed-in members can leave; the owner and guests can't. Not offered while connecting, as we
+   * don't know yet whose run it is.
+   */
+  const canLeave = computed(
+    () =>
+      !!shareId.value &&
+      !!auth.user &&
+      auth.user.uid !== owner.value &&
+      status.value !== 'connecting',
+  )
 
   const link = computed(() => {
     if (!shareId.value) return null
@@ -180,6 +200,7 @@ export const useShareStore = defineStore('share', () => {
 
   function setShareId(id: string | null) {
     shareId.value = id
+    owner.value = null
     storageSet(SHARE_KEY, id)
   }
 
@@ -210,6 +231,7 @@ export const useShareStore = defineStore('share', () => {
 
   function onSnapshot(data: unknown) {
     members.value = parseMembers(data)
+    owner.value = parseOwner(data)
     if (!isCurrentDoc(data)) {
       // An older run: rewrite it in the current format once; the next snapshot opens it.
       const upgraded = upgradeDoc(data)
@@ -389,6 +411,7 @@ export const useShareStore = defineStore('share', () => {
       return fail(`Couldn't create the share link: ${message(e)}`)
     }
     setShareId(id)
+    owner.value = user.uid
     setRunParam(id)
     await connect(id, () => {
       setShareId(null)
@@ -595,6 +618,8 @@ export const useShareStore = defineStore('share', () => {
     unsaved,
     conflicts,
     members,
+    owner,
+    canLeave,
     needsSignIn,
     pendingRunId,
     guest,

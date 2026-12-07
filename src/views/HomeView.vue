@@ -1,64 +1,23 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch, watchEffect } from 'vue'
-import { mdiAccountGroup, mdiChartBar, mdiCog, mdiShareVariant } from '@mdi/js'
-import { formatSlug, getRegion, listSpecies, type Region } from '@/api/pokeapi'
-import { TYPE_COLORS } from '@/data/typeColors'
+import { onMounted, onUnmounted, ref, watchEffect } from 'vue'
+import { getRegion, listSpecies, type Region } from '@/api/pokeapi'
 import AttemptTabs from '@/components/AttemptTabs.vue'
 import BaseButton from '@/components/base/BaseButton.vue'
-import BaseIconButton from '@/components/base/BaseIconButton.vue'
+import RunConfig from '@/components/config/RunConfig.vue'
 import EncountersList from '@/components/encounters/EncountersList.vue'
 import CurrentParty from '@/components/party/CurrentParty.vue'
-import RunSettingsDialog from '@/components/RunSettingsDialog.vue'
-import RunStatsDialog from '@/components/RunStatsDialog.vue'
-import ShareDialog from '@/components/ShareDialog.vue'
-import TeamSuggestDialog from '@/components/TeamSuggestDialog.vue'
 import { useEncountersStore } from '@/stores/encounters'
-import { useProgressStore } from '@/stores/progress'
 import { useSettingsStore } from '@/stores/settings'
 import { useShareStore } from '@/stores/share'
-import { useAuthStore } from '@/stores/auth'
 
 const REGION_ID = 5
 
 const encounters = useEncountersStore()
-const progress = useProgressStore()
 const settings = useSettingsStore()
 const share = useShareStore()
-const auth = useAuthStore()
 
+/** The share dialog or sign-in prompt (in RunConfig), also opened from the guest notice. */
 const shareOpen = ref(false)
-// Opening a shared run (or reconnecting) while signed out: show the sign-in prompt.
-watch(
-  () => share.needsSignIn,
-  (needed) => {
-    if (needed) shareOpen.value = true
-  },
-)
-
-/** The shared-run pill: Live, Saving…, Offline · N unsaved, … */
-const pillText = computed(() => {
-  if (share.guest && share.status === 'live') return 'Guest · view only'
-  switch (share.status) {
-    case 'live':
-      return share.unsaved ? 'Saving…' : 'Live'
-    case 'connecting':
-      return 'Connecting…'
-    case 'offline':
-      return share.unsaved ? `Offline · ${share.unsaved} unsaved` : 'Offline'
-    default:
-      return 'Not connected'
-  }
-})
-/** The next boss; their type specialty is left out of randomized runs (it doesn't hold). */
-const nextCapTitle = computed(() => {
-  const cap = progress.nextCap
-  if (!cap) return ''
-  const base = `${cap.label} · ${cap.name}`
-  return settings.randomized ? base : `${base} (${formatSlug(cap.specialty)})`
-})
-const settingsOpen = ref(false)
-const statsOpen = ref(false)
-const suggestOpen = ref(false)
 
 // Single-player runs have only the left party strip; the page reserves space for one side.
 watchEffect(() => document.body.classList.toggle('solo', !settings.soulLink))
@@ -106,68 +65,10 @@ onMounted(() => {
     <p v-else-if="loading">Loading…</p>
 
     <template v-if="region">
-      <div class="title-row">
-        <h2 class="run-name">{{ settings.runName }}</h2>
-        <span
-          v-if="progress.nextCap"
-          class="next-cap"
-          :class="{ 'no-type': settings.randomized }"
-          :style="{ '--type': TYPE_COLORS[progress.nextCap.specialty] ?? '#888' }"
-          :title="nextCapTitle"
-          aria-live="polite"
-        >
-          Next cap · Lv {{ progress.nextCap.level }} · {{ progress.nextCap.name }}
-        </span>
-        <span v-else class="next-cap done" aria-live="polite">All caps cleared</span>
-        <button
-          v-if="share.shareId"
-          type="button"
-          class="live-pill"
-          :class="[
-            share.status,
-            { saving: share.status === 'live' && share.unsaved, guest: share.guest },
-          ]"
-          :title="share.error ?? 'Shared run: click for the link'"
-          @click="shareOpen = true"
-        >
-          <span class="dot" aria-hidden="true" />{{ pillText }}
-        </button>
-        <span class="title-actions">
-          <BaseIconButton
-            class="share-run"
-            :icon="mdiShareVariant"
-            label="Share run"
-            @click="shareOpen = true"
-          />
-          <BaseIconButton
-            class="suggest-team"
-            :icon="mdiAccountGroup"
-            label="Suggest team"
-            @click="suggestOpen = true"
-          />
-          <BaseIconButton
-            class="run-stats"
-            :icon="mdiChartBar"
-            label="Run stats"
-            @click="statsOpen = true"
-          />
-          <BaseIconButton
-            v-if="!share.guest"
-            class="run-settings"
-            :icon="mdiCog"
-            label="Run settings"
-            @click="settingsOpen = true"
-          />
-        </span>
-      </div>
-
       <p v-if="share.guest" class="guest-notice">
         <span>You're viewing this run as a guest. Sign in to edit it.</span>
-        <BaseButton class="sign-in" :disabled="auth.busy" @click="auth.signIn()">
-          {{ auth.busy ? 'Signing in…' : 'Sign in with Google' }}
-        </BaseButton>
+        <BaseButton class="sign-in" @click="shareOpen = true">Sign in with Google</BaseButton>
       </p>
-      <p v-if="auth.error && share.guest" class="error" role="alert">{{ auth.error }}</p>
       <p v-if="share.conflicts.length" class="conflict-notice" role="alert">
         <span>
           <strong>Not saved:</strong> someone else changed {{ share.conflicts.join(', ') }} at the
@@ -183,11 +84,7 @@ onMounted(() => {
         </button>
       </p>
 
-      <ShareDialog v-if="shareOpen" @close="shareOpen = false" />
-      <TeamSuggestDialog v-if="suggestOpen" @close="suggestOpen = false" />
-      <RunStatsDialog v-if="statsOpen" @close="statsOpen = false" />
-      <RunSettingsDialog v-if="settingsOpen" @close="settingsOpen = false" />
-
+      <RunConfig v-model:share-open="shareOpen" />
       <AttemptTabs />
       <EncountersList :locations="region.locations" />
     </template>
@@ -203,73 +100,6 @@ onMounted(() => {
     gap: 0.75rem;
     margin-bottom: 1.5rem;
   }
-}
-
-.title-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem 1rem;
-  margin-bottom: 1rem;
-}
-
-h2 {
-  font-size: var(--text-lg);
-  font-weight: 600;
-}
-
-/* Stats and settings buttons at the end of the title row. */
-.title-actions {
-  display: inline-flex;
-  gap: 0.25rem;
-  margin-left: auto;
-}
-
-.next-cap {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.15rem 0.6rem;
-  border: 1px solid hsl(38, 95%, 50%);
-  border-radius: 999px;
-  font-size: var(--text-sm);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-/* Dot in the boss's type colour. */
-.next-cap::before {
-  content: '';
-  width: 0.55rem;
-  height: 0.55rem;
-  border-radius: 50%;
-  background: var(--type);
-}
-
-/* Shared run status: green when live, amber while connecting, red when offline. */
-.live-pill {
-  --live: hsl(145, 63%, 42%);
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.15rem 0.6rem;
-  border: 1px solid var(--live);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--color-text);
-  font-family: inherit;
-  font-size: var(--text-sm);
-  font-weight: 600;
-}
-
-.live-pill.connecting,
-.live-pill.saving {
-  --live: hsl(38, 95%, 50%);
-}
-
-.live-pill.error,
-.live-pill.offline {
-  --live: hsl(0, 65%, 48%);
 }
 
 /* Edits refused because someone else changed the same thing first. */
@@ -297,10 +127,6 @@ h2 {
   line-height: 1.2;
 }
 
-.live-pill.guest {
-  --live: hsl(0, 0%, 55%);
-}
-
 /* Viewing a shared run signed out: read-only, with a way to sign in. */
 .guest-notice {
   display: flex;
@@ -317,23 +143,6 @@ h2 {
 
 .guest-notice span {
   flex: 1;
-}
-
-.live-pill .dot {
-  width: 0.55rem;
-  height: 0.55rem;
-  border-radius: 50%;
-  background: var(--live);
-}
-
-.next-cap.done {
-  border-color: var(--color-border);
-  opacity: 0.7;
-}
-
-.next-cap.done::before,
-.next-cap.no-type::before {
-  display: none;
 }
 
 button {

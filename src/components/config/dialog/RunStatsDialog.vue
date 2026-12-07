@@ -4,7 +4,7 @@ import { runStats } from '@/data/runStats'
 import { useAttemptsStore } from '@/stores/attempts'
 import { useEncountersStore } from '@/stores/encounters'
 import { useSettingsStore } from '@/stores/settings'
-import BaseDialog from './base/BaseDialog.vue'
+import BaseDialog from '../../base/BaseDialog.vue'
 
 /**
  * Stats: encounters by status, blunders per player, and % alive of caught. A toggle switches

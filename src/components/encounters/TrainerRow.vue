@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+
 import { trainerSpriteUrl, type LevelCap } from '@/data/progression/b2w2LevelCaps'
+
 import { useProgressStore } from '@/stores/progress'
 import { useSettingsStore } from '@/stores/settings'
 import { useShareStore } from '@/stores/share'
-import TeamMon from './TeamMon.vue'
-import TypeChips from './TypeChips.vue'
+
+import TeamMon from '../TeamMon.vue'
+import TypeChips from '../TypeChips.vue'
 
 /**
  * A level-cap milestone in the location list, styled like an encounter row (not expandable):
@@ -15,12 +18,9 @@ const props = defineProps<{ cap: LevelCap }>()
 
 const progress = useProgressStore()
 const settings = useSettingsStore()
-/** Guests (viewing a shared run signed out) can't mark bosses beaten. */
 const share = useShareStore()
 
-function toggle() {
-  if (!share.guest) progress.toggle(props.cap.id)
-}
+const spriteFailed = ref(false)
 
 const beaten = computed(() => progress.isBeaten(props.cap.id))
 const isNext = computed(() => progress.nextCap?.id === props.cap.id)
@@ -34,13 +34,17 @@ const team = computed(() =>
     .map(({ m }) => m),
 )
 
-const spriteFailed = ref(false)
-
 const ariaLabel = computed(
   () =>
     `${props.cap.name}, ${props.cap.place}, level cap ${props.cap.level}. ` +
     (beaten.value ? 'Beaten' : share.guest ? 'Not beaten yet' : 'Mark as beaten'),
 )
+
+function toggle() {
+  if (!share.guest) {
+    progress.toggle(props.cap.id)
+  }
+}
 </script>
 
 <template>
@@ -92,7 +96,7 @@ const ariaLabel = computed(
 </template>
 
 <style scoped>
-/* Same card as an encounter row (LocationRow .row + .header), but not expandable. */
+/* Same card as an encounter row (EncounterRow .row + .header), but not expandable. */
 .cap-row {
   display: flex;
   align-items: center;

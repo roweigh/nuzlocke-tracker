@@ -4,8 +4,8 @@ import { formatSlug, getSpeciesFlags } from '@/api/pokeapi'
 import { culpritGif, isUnluckyPlayer } from '@/data/jokes'
 import type { Encounter } from '@/stores/encounters'
 import { useSettingsStore } from '@/stores/settings'
-import BaseButton from './base/BaseButton.vue'
-import BaseDialog from './base/BaseDialog.vue'
+import BaseButton from '../../base/BaseButton.vue'
+import BaseDialog from '../../base/BaseDialog.vue'
 
 /**
  * The joke popup after picking who fainted: a heading, the GIF and an OK button. The GIF depends

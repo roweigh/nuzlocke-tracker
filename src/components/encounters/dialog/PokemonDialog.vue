@@ -11,9 +11,9 @@ import { usePokemonOptions } from '@/composables/usePokemonOptions'
 import { usePokemonTypes } from '@/composables/usePokemonTypes'
 import { NATURES } from '@/data/natures'
 import type { PlayerPokemon } from '@/stores/encounters'
-import BaseButton from './base/BaseButton.vue'
-import BaseDialog from './base/BaseDialog.vue'
-import PokemonCombobox from './PokemonCombobox.vue'
+import BaseButton from '../../base/BaseButton.vue'
+import BaseDialog from '../../base/BaseDialog.vue'
+import PokemonCombobox from '../../PokemonCombobox.vue'
 
 /**
  * Overlay for editing one player's Pokémon in a soul-link pair (species, level, nature, shiny),

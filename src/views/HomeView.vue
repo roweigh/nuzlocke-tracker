@@ -1,24 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch, watchEffect } from 'vue'
 import { mdiAccountGroup, mdiChartBar, mdiCog, mdiShareVariant } from '@mdi/js'
-import {
-  formatSlug,
-  getRegion,
-  idFromUrl,
-  listSpecies,
-  type NamedResource,
-  type Region,
-} from '@/api/pokeapi'
-import { B2W2_PROGRESSION } from '@/data/progression/b2w2'
-import { orderLocations } from '@/data/progression/order'
-import { STARTER_NAME, STARTER_SLUG } from '@/data/progression/starter'
-import { B2W2_LEVEL_CAPS, type LevelCap } from '@/data/progression/b2w2LevelCaps'
+import { formatSlug, getRegion, listSpecies, type Region } from '@/api/pokeapi'
 import { TYPE_COLORS } from '@/data/typeColors'
 import AttemptTabs from '@/components/AttemptTabs.vue'
 import BaseButton from '@/components/base/BaseButton.vue'
 import BaseIcon from '@/components/base/BaseIcon.vue'
-import LevelCapRow from '@/components/LevelCapRow.vue'
-import LocationRow from '@/components/LocationRow.vue'
+import EncountersList from '@/components/encounters/EncountersList.vue'
 import CurrentParty from '@/components/party/CurrentParty.vue'
 import RunSettingsDialog from '@/components/RunSettingsDialog.vue'
 import RunStatsDialog from '@/components/RunStatsDialog.vue'
@@ -26,7 +14,6 @@ import ShareDialog from '@/components/ShareDialog.vue'
 import TeamSuggestDialog from '@/components/TeamSuggestDialog.vue'
 import { useEncountersStore } from '@/stores/encounters'
 import { useProgressStore } from '@/stores/progress'
-import { useAttemptsStore } from '@/stores/attempts'
 import { useSettingsStore } from '@/stores/settings'
 import { useShareStore } from '@/stores/share'
 import { useAuthStore } from '@/stores/auth'
@@ -36,7 +23,6 @@ const REGION_ID = 5
 const encounters = useEncountersStore()
 const progress = useProgressStore()
 const settings = useSettingsStore()
-const attempts = useAttemptsStore()
 const share = useShareStore()
 const auth = useAuthStore()
 
@@ -78,30 +64,9 @@ const suggestOpen = ref(false)
 watchEffect(() => document.body.classList.toggle('solo', !settings.soulLink))
 onUnmounted(() => document.body.classList.remove('solo'))
 
-/** Level-cap milestones, keyed by the story location they follow. */
-const capsAfter = new Map<string, LevelCap[]>()
-for (const cap of B2W2_LEVEL_CAPS) {
-  capsAfter.set(cap.after, [...(capsAfter.get(cap.after) ?? []), cap])
-}
-
 const region = ref<Region | null>(null)
 const loading = ref(false)
 const error = ref<string | null>(null)
-
-function toItems(order: string[]) {
-  const locations: NamedResource[] = region.value?.locations ?? []
-  return orderLocations(locations, order).map((l) => ({
-    id: idFromUrl(l.url),
-    slug: l.name,
-    name: formatSlug(l.name).replace(/^Unova /, ''),
-  }))
-}
-
-/** Every location in one list: the starter, then the story, then post-game. */
-const items = computed(() => [
-  { id: STARTER_SLUG, slug: STARTER_SLUG, name: STARTER_NAME },
-  ...toItems([...new Set([...B2W2_PROGRESSION.story, ...B2W2_PROGRESSION.postGame])]),
-])
 
 async function load() {
   loading.value = true
@@ -207,6 +172,7 @@ onMounted(() => {
           </button>
         </span>
       </div>
+
       <p v-if="share.guest" class="guest-notice">
         <span>You're viewing this run as a guest. Sign in to edit it.</span>
         <BaseButton class="sign-in" :disabled="auth.busy" @click="auth.signIn()">
@@ -228,23 +194,14 @@ onMounted(() => {
           ×
         </button>
       </p>
+
       <ShareDialog v-if="shareOpen" @close="shareOpen = false" />
       <TeamSuggestDialog v-if="suggestOpen" @close="suggestOpen = false" />
       <RunStatsDialog v-if="statsOpen" @close="statsOpen = false" />
       <RunSettingsDialog v-if="settingsOpen" @close="settingsOpen = false" />
+
       <AttemptTabs />
-      <div
-        class="rows group"
-        role="tabpanel"
-        :aria-labelledby="`attempt-tab-${attempts.activeId}`"
-        :data-attempt="attempts.activeId"
-      >
-        <!-- Keyed by attempt so each row's local state (expanded, dialogs) resets on switching. -->
-        <template v-for="(loc, i) in items" :key="`${attempts.activeId}:${loc.id}`">
-          <LocationRow :index="i + 1" :name="loc.name" :slug="loc.slug" />
-          <LevelCapRow v-for="cap in capsAfter.get(loc.slug) ?? []" :key="cap.id" :cap="cap" />
-        </template>
-      </div>
+      <EncountersList :locations="region.locations" />
     </template>
   </section>
 </template>
@@ -437,10 +394,6 @@ h3 {
   margin-bottom: 0.5rem;
 }
 
-.group {
-  margin-bottom: 1.5rem;
-}
-
 button {
   padding: 0.35rem 0.8rem;
   border: 1px solid var(--color-border);
@@ -448,11 +401,5 @@ button {
   background: var(--color-background-soft);
   color: var(--color-text);
   cursor: pointer;
-}
-
-.rows {
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
 }
 </style>

@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia, type Pinia } from 'pinia'
-import LocationRow from '../LocationRow.vue'
-import EncounterDialog from '../EncounterDialog.vue'
-import PokemonDialog from '../PokemonDialog.vue'
-import FaintedByDialog from '../FaintedByDialog.vue'
-import CulpritGifDialog from '../CulpritGifDialog.vue'
+import EncounterRow from '../EncounterRow.vue'
+import EncounterDialog from '../dialog/EncounterDialog.vue'
+import PokemonDialog from '../dialog/PokemonDialog.vue'
+import FaintedByDialog from '../dialog/FaintedByDialog.vue'
+import CulpritGifDialog from '../dialog/CulpritGifDialog.vue'
 import { PARTY_LIMIT, useEncountersStore } from '@/stores/encounters'
 import { useSettingsStore } from '@/stores/settings'
 import { useShareStore } from '@/stores/share'
@@ -50,12 +50,12 @@ beforeEach(() => {
 })
 
 const mountRow = () =>
-  mount(LocationRow, {
+  mount(EncounterRow, {
     props: { index: 2, name: 'Route 19', slug: 'unova-route-19' },
     global: { plugins: [pinia] },
   })
 
-describe('LocationRow without an encounter', () => {
+describe('EncounterRow without an encounter', () => {
   it('shows an add button instead of being expandable', () => {
     const wrapper = mountRow()
 
@@ -95,7 +95,7 @@ describe('LocationRow without an encounter', () => {
   })
 })
 
-describe('LocationRow quick actions', () => {
+describe('EncounterRow quick actions', () => {
   const caughtPair = (placement: 'party' | 'box') => ({
     status: 'caught' as const,
     placement,
@@ -109,7 +109,7 @@ describe('LocationRow quick actions', () => {
   const labels = (w: ReturnType<typeof mountRow>) =>
     w.findAll('.quick-actions button').map((b) => b.attributes('aria-label'))
 
-  it('puts [kill][party][box][clear] under the nickname, not in the header', async () => {
+  it('puts [kill][party][box][clear] between the pair, not in the header', async () => {
     useEncountersStore().save('unova-route-19', caughtPair('box'))
     const wrapper = mountRow()
     const header = wrapper.get('.header')
@@ -131,13 +131,9 @@ describe('LocationRow quick actions', () => {
     expect(header.find('.quick-actions').exists()).toBe(false)
     expect(header.findAll('button').map((b) => b.classes()[0])).toEqual(['toggle'])
 
-    const shared = wrapper.get('.panel .shared')
-    expect([...shared.element.children].map((el) => el.className.split(' ')[0])).toEqual([
-      'nickname',
-      'quick-actions',
-    ])
+    const panel = wrapper.get('.panel')
     // Boxed: Box and Party are mutually exclusive, so only "Add to party" is shown.
-    const buttons = shared.findAll('.quick-actions button')
+    const buttons = panel.findAll('.pair-layout > .quick-actions button')
     expect(buttons.map((b) => b.attributes('aria-label'))).toEqual([
       'Kill',
       'Add to party',
@@ -321,7 +317,7 @@ describe('LocationRow quick actions', () => {
   })
 })
 
-describe('LocationRow "Who fainted?"', () => {
+describe('EncounterRow "Who fainted?"', () => {
   const pair = {
     nickname: 'Twin',
     status: 'caught' as const,
@@ -449,7 +445,7 @@ describe('LocationRow "Who fainted?"', () => {
   })
 })
 
-describe('LocationRow without soul link', () => {
+describe('EncounterRow without soul link', () => {
   beforeEach(() => {
     useSettingsStore().soulLink = false
     useEncountersStore().save('unova-route-19', {
@@ -477,7 +473,7 @@ describe('LocationRow without soul link', () => {
   })
 })
 
-describe('LocationRow with an encounter', () => {
+describe('EncounterRow with an encounter', () => {
   beforeEach(() => {
     useSettingsStore().playerNames = ['Roy', 'Sam']
     useEncountersStore().save('unova-route-19', {
@@ -532,7 +528,7 @@ describe('LocationRow with an encounter', () => {
     expect(p2.get('.level').classes()).toContain('placeholder')
     expect(p2.get('.nature').text()).toBe('Timid')
 
-    // Shared middle column: just the nickname, no label (and no player names).
+    // Above the info: just the nickname, no label (and no player names).
     expect(panel.get('.shared').text()).toBe('Pat')
     expect(panel.text()).not.toContain('Roy')
   })
@@ -742,7 +738,7 @@ describe('LocationRow with an encounter', () => {
   })
 })
 
-describe('LocationRow for a guest (viewing a shared run signed out)', () => {
+describe('EncounterRow for a guest (viewing a shared run signed out)', () => {
   it('shows the encounter but nothing to change it with', async () => {
     useEncountersStore().save('unova-route-19', {
       nickname: 'Twin',

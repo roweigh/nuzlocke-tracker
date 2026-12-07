@@ -3,9 +3,9 @@ import { mdiSkull, mdiStarFourPoints } from '@mdi/js'
 import { formatSlug } from '@/api/pokeapi'
 import { usePokemonTypes } from '@/composables/usePokemonTypes'
 import type { PlayerPokemon } from '@/stores/encounters'
-import BaseIcon from './base/BaseIcon.vue'
-import PokemonSprite from './PokemonSprite.vue'
-import TypeChips from './TypeChips.vue'
+import BaseIcon from '../base/BaseIcon.vue'
+import PokemonSprite from '../PokemonSprite.vue'
+import TypeChips from '../TypeChips.vue'
 
 /** One side of the expanded location row: a big sprite (click to edit) and its details. */
 const props = defineProps<{

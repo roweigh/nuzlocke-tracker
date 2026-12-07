@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useId } from 'vue'
+import { mdiDelete, mdiPackageVariant, mdiPokeball, mdiSkull } from '@mdi/js'
 import { formatSlug } from '@/api/pokeapi'
+
 import {
   placementOf,
   useEncountersStore,
@@ -10,33 +12,34 @@ import {
 } from '@/stores/encounters'
 import { useSettingsStore } from '@/stores/settings'
 import { useShareStore } from '@/stores/share'
-import { mdiDelete, mdiPackageVariant, mdiPokeball, mdiSkull } from '@mdi/js'
-import BaseIcon from './base/BaseIcon.vue'
-import EncounterDialog from './EncounterDialog.vue'
-import PanelMon from './PanelMon.vue'
-import PokemonDialog from './PokemonDialog.vue'
-import PokemonSprite from './PokemonSprite.vue'
-import FaintedByDialog from './FaintedByDialog.vue'
-import CulpritGifDialog from './CulpritGifDialog.vue'
+
+import BaseIconButton from '../base/BaseIconButton.vue'
+import EncounterDialog from './dialog/EncounterDialog.vue'
+import EncounterMon from './EncounterMon.vue'
+import PokemonDialog from './dialog/PokemonDialog.vue'
+import PokemonSprite from '../PokemonSprite.vue'
+import FaintedByDialog from './dialog/FaintedByDialog.vue'
+import CulpritGifDialog from './dialog/CulpritGifDialog.vue'
 
 const props = defineProps<{
   index: number
   name: string
-  /** PokéAPI location slug; key for the saved encounter. */
   slug: string
 }>()
 
 const store = useEncountersStore()
 const settings = useSettingsStore()
-/** Guests (viewing a shared run signed out) can look, but not log or change anything. */
 const share = useShareStore()
+
+const readonly = computed(() => share.guest)
+
 const encounter = computed(() => store.get(props.slug))
 const placement = computed(() => placementOf(encounter.value))
-/** A fainted pair is dead: both sprites are shown in grayscale. */
+
 const dead = computed(() => encounter.value?.status === 'fainted')
-/** Missed: nothing was caught, so no header sprites; the panel sprites are grayed like a death. */
 const missed = computed(() => encounter.value?.status === 'missed')
 const grayscale = computed(() => dead.value || missed.value)
+
 /** Why this pair can't move to the party (full), or null. */
 const partyBlock = computed(() => store.partyBlockReason(props.slug))
 /** This run's Pokémon in the pair (just player 1's when not a soul link). */
@@ -51,10 +54,14 @@ const currentOutcome = computed<Outcome | undefined>(() =>
   encounter.value?.status === 'fainted' ? 'fainted' : placement.value,
 )
 
-const OUTCOMES: { outcome: Outcome; label: string; icon: string }[] = [
-  { outcome: 'fainted', label: 'Kill', icon: mdiSkull },
-  { outcome: 'party', label: 'Add to party', icon: mdiPokeball },
-  { outcome: 'box', label: 'Add to box', icon: mdiPackageVariant },
+const RED = 'hsl(0, 65%, 48%)'
+const GREEN = 'hsl(150, 60%, 35%)'
+const BLUE = 'hsl(210, 25%, 50%)'
+
+const OUTCOMES: { outcome: Outcome; label: string; icon: string; color: string }[] = [
+  { outcome: 'fainted', label: 'Kill', icon: mdiSkull, color: RED },
+  { outcome: 'party', label: 'Add to party', icon: mdiPokeball, color: GREEN },
+  { outcome: 'box', label: 'Add to box', icon: mdiPackageVariant, color: BLUE },
 ]
 
 /**
@@ -179,7 +186,6 @@ function onSavePokemon(pokemon: PlayerPokemon) {
 
 <template>
   <div class="row" :class="{ open: encounter && expanded }">
-    <!-- [ · ] [location, centred] [sprites · expand | add] -->
     <div class="header" :class="{ clickable: encounter }" @click="onHeaderClick">
       <span class="side-left" aria-hidden="true" />
       <span class="name">{{ name }}</span>
@@ -207,7 +213,7 @@ function onSavePokemon(pokemon: PlayerPokemon) {
         </button>
         <!-- No encounter yet: not expandable, just an add button -->
         <button
-          v-else-if="!share.guest"
+          v-else-if="!readonly"
           type="button"
           class="add"
           :aria-label="`Add encounter at ${name}`"
@@ -220,18 +226,7 @@ function onSavePokemon(pokemon: PlayerPokemon) {
     </div>
 
     <div v-if="encounter && expanded" :id="panelId" class="panel">
-      <!-- [P1 sprite] [P1 info] · [shared: nickname] · [P2 info] [P2 sprite] -->
       <div class="pair-layout" :class="{ solo: !settings.soulLink }">
-        <PanelMon
-          :dead="grayscale"
-          :pokemon="encounter.players[0]"
-          :culprit="encounter.faintedBy === 0"
-          :player="settings.displayName(0)"
-          :side="0"
-          :readonly="share.guest"
-          @edit="editingSide = 0"
-        />
-
         <div class="shared">
           <input
             v-if="editingNickname"
@@ -248,7 +243,7 @@ function onSavePokemon(pokemon: PlayerPokemon) {
             @blur="commitNickname"
           />
           <span
-            v-else-if="share.guest"
+            v-else-if="readonly"
             class="nickname readonly"
             :class="{ placeholder: !encounter.nickname }"
           >
@@ -265,45 +260,51 @@ function onSavePokemon(pokemon: PlayerPokemon) {
           >
             {{ encounter.nickname || speciesText }}
           </button>
-
-          <!-- Quick actions: kill / box / party / clear -->
-          <span v-if="!share.guest" class="quick-actions">
-            <button
-              v-for="o in visibleOutcomes"
-              :key="o.outcome"
-              type="button"
-              class="qa"
-              :class="o.outcome"
-              :aria-label="o.label"
-              :title="outcomeTitle(o.outcome, o.label)"
-              :aria-pressed="currentOutcome === o.outcome"
-              :disabled="outcomeDisabled(o.outcome)"
-              @click="onOutcome(o.outcome)"
-            >
-              <BaseIcon :icon="o.icon" />
-            </button>
-            <button
-              type="button"
-              class="qa clear"
-              aria-label="Clear encounter"
-              title="Clear encounter"
-              @click="store.remove(slug)"
-            >
-              <BaseIcon :icon="mdiDelete" />
-            </button>
-          </span>
         </div>
 
-        <PanelMon
+        <EncounterMon
+          :dead="grayscale"
+          :pokemon="encounter.players[0]"
+          :culprit="encounter.faintedBy === 0"
+          :player="settings.displayName(0)"
+          :side="0"
+          :readonly="readonly"
+          @edit="editingSide = 0"
+        />
+
+        <EncounterMon
           v-if="settings.soulLink"
           :dead="grayscale"
           :pokemon="encounter.players[1]"
           :culprit="encounter.faintedBy === 1"
           :player="settings.displayName(1)"
           :side="1"
-          :readonly="share.guest"
+          :readonly="readonly"
           @edit="editingSide = 1"
         />
+
+        <span v-if="!readonly" class="quick-actions">
+          <BaseIconButton
+            v-for="o in visibleOutcomes"
+            :key="o.outcome"
+            class="qa"
+            :class="o.outcome"
+            :icon="o.icon"
+            :label="o.label"
+            :color="o.color"
+            :title="outcomeTitle(o.outcome, o.label)"
+            :aria-pressed="currentOutcome === o.outcome"
+            :disabled="outcomeDisabled(o.outcome)"
+            @click="onOutcome(o.outcome)"
+          />
+          <BaseIconButton
+            class="qa clear"
+            :icon="mdiDelete"
+            label="Clear encounter"
+            :color="RED"
+            @click="store.remove(slug)"
+          />
+        </span>
       </div>
     </div>
 
@@ -422,61 +423,17 @@ button:focus-visible {
 
 /* Quick actions: round icon buttons; the one matching the pair's state is filled. */
 .quick-actions {
-  display: inline-flex;
+  grid-row: 3;
+  grid-column: 1 / -1;
+  align-self: end;
+  justify-self: center;
+  display: flex;
+  align-items: center;
+  /* As tall as the nature's line (font size × line height), so the buttons centre on it. */
+  height: calc(0.85rem * 1.35);
   gap: 0.35rem;
 }
 
-.qa {
-  --qa: var(--color-text);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 2rem;
-  height: 2rem;
-  padding: 0.35rem;
-  border: 1px solid var(--color-border);
-  border-radius: 50%;
-  background: var(--color-background);
-  color: var(--color-text);
-  cursor: pointer;
-}
-
-.qa svg {
-  width: 100%;
-  height: 100%;
-}
-
-.qa.fainted {
-  --qa: hsl(0, 65%, 48%);
-}
-
-.qa.box {
-  --qa: hsl(210, 25%, 50%);
-}
-
-.qa.party {
-  --qa: hsl(150, 60%, 35%);
-}
-
-.qa.clear {
-  --qa: hsl(0, 65%, 48%);
-}
-
-.qa:hover:not(:disabled) {
-  border-color: var(--qa);
-  color: var(--qa);
-}
-
-.qa[aria-pressed='true'] {
-  border-color: var(--qa);
-  background: var(--qa);
-  color: #fff;
-}
-
-.qa:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
 .toggle {
   display: inline-flex;
   align-items: center;
@@ -521,39 +478,46 @@ button:focus-visible {
   border-top: 1px solid var(--color-border);
 }
 
-/* Mirrored soul-link line: [P1 sprite][P1 info] · [nickname] · [P2 info][P2 sprite] */
+/* The sprites span every row. Beside them, the nickname sits on its own line above the info; the
+   quick actions share the info's row, so they can line up with the nature at its bottom. */
 .pair-layout {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr) auto;
-  grid-template-areas: 's0 i0 shared i1 s1';
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) auto;
+  grid-template-rows: 1fr auto auto 1fr;
+  grid-template-areas:
+    's0 . . s1'
+    's0 shared shared s1'
+    's0 i0 i1 s1'
+    's0 . . s1';
   align-items: center;
-  gap: 0.75rem;
+  column-gap: 0.75rem;
 }
 
-/* Single player: [sprite][info] · [nickname]. */
 .pair-layout.solo {
-  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
-  grid-template-areas: 's0 i0 shared';
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas:
+    's0 .'
+    's0 shared'
+    's0 i0'
+    's0 .';
 }
 
-/* The two PanelMons (sprite + info) place themselves in s0/i0 and i1/s1. */
 .shared {
   grid-area: shared;
+  display: flex;
+  justify-content: center;
 }
 
-.shared {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.5rem;
-  text-align: center;
+/* Single player: the nickname starts where the info does. */
+.solo .shared {
+  justify-content: flex-start;
 }
 
 /* Inline-editable nickname: plain text until clicked. */
 .nickname {
   max-width: 14rem;
   overflow: hidden;
-  padding: 0.15rem 0.4rem;
+  padding: 0.15rem 0;
   border: 0;
   border-bottom: 1px dotted transparent;
   border-radius: 0;
@@ -596,20 +560,28 @@ button:focus-visible {
   text-align: center;
 }
 
-/* Narrow screens: nickname on top, the two sides beneath (still mirrored). */
+.solo .nickname-input {
+  text-align: left;
+}
+
+/* Narrow screens: no room between the natures, so the actions go underneath. */
+@media (max-width: 680px) {
+  .quick-actions {
+    grid-row: 5;
+    height: auto;
+    margin-top: 0.5rem;
+  }
+}
+
+/* Phones: a pair's nickname doesn't fit between the sprites, so it goes above them. */
 @media (max-width: 560px) {
-  .pair-layout {
-    grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) auto;
+  .pair-layout:not(.solo) {
+    grid-template-rows: auto 1fr auto 1fr;
     grid-template-areas:
       'shared shared shared shared'
-      's0 i0 i1 s1';
-  }
-
-  .pair-layout.solo {
-    grid-template-columns: auto minmax(0, 1fr);
-    grid-template-areas:
-      'shared shared'
-      's0 i0';
+      's0 . . s1'
+      's0 i0 i1 s1'
+      's0 . . s1';
   }
 }
 </style>

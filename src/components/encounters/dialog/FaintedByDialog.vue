@@ -2,9 +2,9 @@
 import { formatSlug } from '@/api/pokeapi'
 import type { Encounter } from '@/stores/encounters'
 import { useSettingsStore } from '@/stores/settings'
-import BaseButton from './base/BaseButton.vue'
-import BaseDialog from './base/BaseDialog.vue'
-import PokemonSprite from './PokemonSprite.vue'
+import BaseButton from '../../base/BaseButton.vue'
+import BaseDialog from '../../base/BaseDialog.vue'
+import PokemonSprite from '../../PokemonSprite.vue'
 
 /** Soul link: asks which of the pair actually fainted (both die), or blames them both. */
 const props = defineProps<{ encounter: Encounter }>()

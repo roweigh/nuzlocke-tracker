@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia, type Pinia } from 'pinia'
-import LevelCapRow from '../LevelCapRow.vue'
+import TrainerRow from '../TrainerRow.vue'
 import { getPokemonTypes } from '@/api/pokeapi'
 import { B2W2_LEVEL_CAPS } from '@/data/progression/b2w2LevelCaps'
 import { useProgressStore } from '@/stores/progress'
@@ -23,11 +23,11 @@ beforeEach(() => {
 
 const byId = (id: string) => B2W2_LEVEL_CAPS.find((c) => c.id === id)!
 const mountRow = (id = 'cheren') =>
-  mount(LevelCapRow, { props: { cap: byId(id) }, global: { plugins: [pinia] } })
+  mount(TrainerRow, { props: { cap: byId(id) }, global: { plugins: [pinia] } })
 const dexIds = (w: ReturnType<typeof mountRow>) =>
   w.findAll('.team .team-mon img').map((i) => Number(i.attributes('src')!.match(/(\d+)\.png$/)![1]))
 
-describe('LevelCapRow', () => {
+describe('TrainerRow', () => {
   it('shows [trainer] [name + type / place] … [team] [Lvl Cap N]', async () => {
     const wrapper = mountRow()
     await flushPromises()

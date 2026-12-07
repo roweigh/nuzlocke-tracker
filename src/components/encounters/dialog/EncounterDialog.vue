@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, useId, watch } from 'vue'
 import { getPokemonTypes, idFromUrl } from '@/api/pokeapi'
-import BaseButton from './base/BaseButton.vue'
-import BaseDialog from './base/BaseDialog.vue'
-import PokemonCombobox from './PokemonCombobox.vue'
+import BaseButton from '../../base/BaseButton.vue'
+import BaseDialog from '../../base/BaseDialog.vue'
+import PokemonCombobox from '../../PokemonCombobox.vue'
 import { usePokemonOptions } from '@/composables/usePokemonOptions'
 import { NATURES } from '@/data/natures'
 import {

@@ -28,11 +28,12 @@ withDefaults(
   justify-content: center;
   width: 2rem;
   height: 2rem;
-  padding: 0.35rem;
-  border: 1px solid var(--color-border);
+  padding: 0.3rem;
+  border: 0;
   border-radius: 50%;
-  background: var(--color-background);
+  background: transparent;
   color: var(--color-text);
+  opacity: 0.75;
   cursor: pointer;
 }
 
@@ -41,16 +42,18 @@ withDefaults(
   height: 100%;
 }
 
-.icon-button:hover:not(:disabled) {
-  border-color: v-bind(color);
+.icon-button:hover:not(:disabled),
+.icon-button:focus-visible {
+  background: var(--color-background-mute);
   color: v-bind(color);
+  opacity: 1;
 }
 
 .icon-button[aria-pressed='true'],
 .icon-button[aria-pressed='true']:hover:not(:disabled) {
-  border-color: v-bind(color);
   background: v-bind(color);
   color: #fff;
+  opacity: 1;
 }
 
 .icon-button:disabled {

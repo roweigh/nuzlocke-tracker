@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useId } from 'vue'
-import { mdiDelete, mdiPackageVariant, mdiPokeball, mdiSkull } from '@mdi/js'
+import { mdiDelete, mdiPackageVariant, mdiPlus, mdiPokeball, mdiSkull } from '@mdi/js'
 import { formatSlug } from '@/api/pokeapi'
 
 import {
@@ -212,16 +212,14 @@ function onSavePokemon(pokemon: PlayerPokemon) {
           <span class="chevron" aria-hidden="true">›</span>
         </button>
         <!-- No encounter yet: not expandable, just an add button -->
-        <button
+        <BaseIconButton
           v-else-if="!readonly"
-          type="button"
           class="add"
-          :aria-label="`Add encounter at ${name}`"
+          :icon="mdiPlus"
+          :label="`Add encounter at ${name}`"
           title="Add encounter"
           @click="dialogOpen = true"
-        >
-          +
-        </button>
+        />
       </span>
     </div>
 
@@ -455,22 +453,6 @@ button:focus-visible {
 
 .open .chevron {
   transform: rotate(90deg);
-}
-
-.add {
-  width: 2rem;
-  height: 2rem;
-  border: 1px solid var(--color-border);
-  border-radius: 50%;
-  background: var(--color-background);
-  color: var(--color-text);
-  font-size: 1.25rem;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.add:hover {
-  background: var(--color-background-mute);
 }
 
 .panel {

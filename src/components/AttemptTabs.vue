@@ -3,6 +3,7 @@ import { mdiClose, mdiPlus } from '@mdi/js'
 import { useAttemptsStore } from '@/stores/attempts'
 import { useShareStore } from '@/stores/share'
 import BaseIcon from './base/BaseIcon.vue'
+import BaseIconButton from './base/BaseIconButton.vue'
 
 /** One tab per attempt ("Run 1", "Run 2", …) plus a button to start a new one. */
 const attempts = useAttemptsStore()
@@ -52,16 +53,13 @@ defineExpose({ tabId })
         </button>
       </span>
     </div>
-    <button
+    <BaseIconButton
       v-if="!share.guest"
-      type="button"
       class="add-attempt"
-      aria-label="New attempt"
-      title="New attempt"
+      :icon="mdiPlus"
+      label="New attempt"
       @click="attempts.add()"
-    >
-      <BaseIcon :icon="mdiPlus" />
-    </button>
+    />
   </div>
 </template>
 
@@ -157,27 +155,7 @@ defineExpose({ tabId })
 }
 
 .add-attempt {
-  display: inline-flex;
   flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 1.8rem;
-  height: 1.8rem;
   margin: 0 0 0.25rem 0.25rem;
-  padding: 0.25rem;
-  border: 1px solid var(--color-border);
-  border-radius: 50%;
-  background: var(--color-background);
-  color: var(--color-text);
-  cursor: pointer;
-}
-
-.add-attempt:hover {
-  background: var(--color-background-mute);
-}
-
-.add-attempt svg {
-  width: 100%;
-  height: 100%;
 }
 </style>

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { mdiPokeball } from '@mdi/js'
 
 import { trainerSpriteUrl, type LevelCap } from '@/data/progression/b2w2LevelCaps'
 
@@ -7,6 +8,7 @@ import { useProgressStore } from '@/stores/progress'
 import { useSettingsStore } from '@/stores/settings'
 import { useShareStore } from '@/stores/share'
 
+import BaseIcon from '../base/BaseIcon.vue'
 import TeamMon from '../TeamMon.vue'
 import TypeChips from '../TypeChips.vue'
 
@@ -69,7 +71,7 @@ function toggle() {
         height="80"
         @error="spriteFailed = true"
       />
-      <span v-if="beaten" class="check" aria-hidden="true">✓</span>
+      <BaseIcon v-if="beaten" class="beaten-overlay" :icon="mdiPokeball" aria-hidden="true" />
     </span>
 
     <span class="info">
@@ -161,21 +163,16 @@ function toggle() {
   image-rendering: pixelated;
 }
 
-/* Beaten: a check in the crop's bottom-right corner. */
-.check {
+/* Beaten: a translucent green Poké Ball over the trainer, like the skull on a fainted Pokémon.
+   Dividing by the beaten row's own opacity makes it look as strong as the skull. */
+.beaten-overlay {
   position: absolute;
-  right: 0.25rem;
-  bottom: 0.25rem;
-  display: grid;
-  place-items: center;
-  width: 1.4rem;
-  height: 1.4rem;
-  border-radius: 50%;
-  background: hsl(150, 60%, 35%);
-  color: #fff;
-  font-size: 0.85rem;
-  font-weight: 700;
-  box-shadow: 0 0 0 2px var(--color-background-soft);
+  inset: 15%;
+  width: 70%;
+  height: 70%;
+  color: hsl(150, 60%, 35%);
+  opacity: calc(var(--culprit-opacity) / 0.55);
+  filter: drop-shadow(0 0 2px rgb(0 0 0 / 0.35));
 }
 
 .info {

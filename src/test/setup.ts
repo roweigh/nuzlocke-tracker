@@ -17,3 +17,8 @@ for (const key of ['localStorage', 'sessionStorage'] as const) {
     Object.defineProperty(globalThis, key, { value: jsdomWindow[key], configurable: true })
   }
 }
+
+// jsdom doesn't lay anything out, so it has no scrollIntoView.
+if (typeof Element !== 'undefined' && !Element.prototype.scrollIntoView) {
+  Element.prototype.scrollIntoView = () => {}
+}

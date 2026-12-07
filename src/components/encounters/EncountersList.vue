@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { formatSlug, idFromUrl, type NamedResource } from '@/api/pokeapi'
 
 import { useAttemptsStore } from '@/stores/attempts'
+import { useProgressStore } from '@/stores/progress'
 
 import EncounterRow from './EncounterRow.vue'
 import TrainerRow from './TrainerRow.vue'
@@ -13,6 +14,7 @@ import { orderLocations } from '@/data/progression/order'
 import { STARTER_NAME, STARTER_SLUG } from '@/data/progression/starter'
 
 const attempts = useAttemptsStore()
+const progress = useProgressStore()
 
 const props = defineProps<{ locations: NamedResource[] }>()
 const order = [...new Set([...B2W2_PROGRESSION.story, ...B2W2_PROGRESSION.postGame])]
@@ -32,10 +34,20 @@ const capsAfter = new Map<string, LevelCap[]>()
 for (const cap of B2W2_LEVEL_CAPS) {
   capsAfter.set(cap.after, [...(capsAfter.get(cap.after) ?? []), cap])
 }
+
+const list = ref<HTMLElement | null>(null)
+
+// When the page loads, centre the upcoming trainer on the screen (if any are left to beat).
+onMounted(() => {
+  list.value
+    ?.querySelector(`[data-cap="${progress.nextCap?.id}"]`)
+    ?.scrollIntoView({ block: 'center' })
+})
 </script>
 
 <template>
   <div
+    ref="list"
     class="flex-col rows"
     role="tabpanel"
     :aria-labelledby="`attempt-tab-${attempts.activeId}`"

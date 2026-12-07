@@ -5,7 +5,7 @@ import { formatSlug, getRegion, listSpecies, type Region } from '@/api/pokeapi'
 import { TYPE_COLORS } from '@/data/typeColors'
 import AttemptTabs from '@/components/AttemptTabs.vue'
 import BaseButton from '@/components/base/BaseButton.vue'
-import BaseIcon from '@/components/base/BaseIcon.vue'
+import BaseIconButton from '@/components/base/BaseIconButton.vue'
 import EncountersList from '@/components/encounters/EncountersList.vue'
 import CurrentParty from '@/components/party/CurrentParty.vue'
 import RunSettingsDialog from '@/components/RunSettingsDialog.vue'
@@ -133,43 +133,31 @@ onMounted(() => {
           <span class="dot" aria-hidden="true" />{{ pillText }}
         </button>
         <span class="title-actions">
-          <button
-            type="button"
-            class="icon-button share-run"
-            aria-label="Share run"
-            title="Share run"
+          <BaseIconButton
+            class="share-run"
+            :icon="mdiShareVariant"
+            label="Share run"
             @click="shareOpen = true"
-          >
-            <BaseIcon :icon="mdiShareVariant" />
-          </button>
-          <button
-            type="button"
-            class="icon-button suggest-team"
-            aria-label="Suggest team"
-            title="Suggest team"
+          />
+          <BaseIconButton
+            class="suggest-team"
+            :icon="mdiAccountGroup"
+            label="Suggest team"
             @click="suggestOpen = true"
-          >
-            <BaseIcon :icon="mdiAccountGroup" />
-          </button>
-          <button
-            type="button"
-            class="icon-button run-stats"
-            aria-label="Run stats"
-            title="Run stats"
+          />
+          <BaseIconButton
+            class="run-stats"
+            :icon="mdiChartBar"
+            label="Run stats"
             @click="statsOpen = true"
-          >
-            <BaseIcon :icon="mdiChartBar" />
-          </button>
-          <button
+          />
+          <BaseIconButton
             v-if="!share.guest"
-            type="button"
-            class="icon-button run-settings"
-            aria-label="Run settings"
-            title="Run settings"
+            class="run-settings"
+            :icon="mdiCog"
+            label="Run settings"
             @click="settingsOpen = true"
-          >
-            <BaseIcon :icon="mdiCog" />
-          </button>
+          />
         </span>
       </div>
 
@@ -235,32 +223,6 @@ h2 {
   display: inline-flex;
   gap: 0.25rem;
   margin-left: auto;
-}
-
-.icon-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 2rem;
-  height: 2rem;
-  padding: 0.3rem;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--color-text);
-  opacity: 0.75;
-  cursor: pointer;
-}
-
-.icon-button:hover,
-.icon-button:focus-visible {
-  background: var(--color-background-mute);
-  opacity: 1;
-}
-
-.icon-button svg {
-  width: 100%;
-  height: 100%;
 }
 
 .party-count {

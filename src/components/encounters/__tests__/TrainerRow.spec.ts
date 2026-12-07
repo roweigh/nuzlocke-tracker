@@ -72,13 +72,13 @@ describe('TrainerRow', () => {
     const progress = useProgressStore()
     expect(wrapper.attributes('role')).toBe('button')
     expect(wrapper.attributes('aria-pressed')).toBe('false')
-    expect(wrapper.find('.check').exists()).toBe(false)
+    expect(wrapper.find('.beaten-overlay').exists()).toBe(false)
 
     await wrapper.trigger('click')
     expect(progress.isBeaten('cheren')).toBe(true)
     expect(wrapper.attributes('aria-pressed')).toBe('true')
     expect(wrapper.classes()).toContain('beaten')
-    expect(wrapper.find('.trainer .check').exists()).toBe(true)
+    expect(wrapper.find('.trainer .beaten-overlay').exists()).toBe(true)
 
     await wrapper.trigger('click')
     expect(progress.isBeaten('cheren')).toBe(false)

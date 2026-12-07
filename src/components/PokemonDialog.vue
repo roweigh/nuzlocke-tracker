@@ -11,6 +11,7 @@ import { usePokemonOptions } from '@/composables/usePokemonOptions'
 import { usePokemonTypes } from '@/composables/usePokemonTypes'
 import { NATURES } from '@/data/natures'
 import type { PlayerPokemon } from '@/stores/encounters'
+import BaseDialog from './base/BaseDialog.vue'
 import PokemonCombobox from './PokemonCombobox.vue'
 
 /**
@@ -30,7 +31,6 @@ const emit = defineEmits<{
   close: []
 }>()
 
-const dialog = ref<HTMLDialogElement | null>(null)
 const uid = useId()
 
 const species = ref<string | null>(props.initial?.species ?? null)
@@ -119,16 +119,13 @@ async function onSave() {
 }
 
 onMounted(() => {
-  dialog.value?.showModal()
   void load()
 })
 </script>
 
 <template>
-  <dialog ref="dialog" class="dialog" :aria-labelledby="`${uid}-title`" @close="emit('close')">
-    <form class="form" @submit.prevent="onSave">
-      <h3 :id="`${uid}-title`">{{ player }}'s Pokémon — {{ locationName }}</h3>
-
+  <BaseDialog :title="`${player}'s Pokémon — ${locationName}`" @close="emit('close')">
+    <form :id="`${uid}-form`" class="flex-col form" @submit.prevent="onSave">
       <div class="field">
         <label :for="`${uid}-species`">Pokémon</label>
         <PokemonCombobox
@@ -182,26 +179,18 @@ onMounted(() => {
       </div>
 
       <p v-if="formError" class="error" role="alert">{{ formError }}</p>
-
-      <div class="actions">
-        <button type="button" @click="emit('close')">Cancel</button>
-        <button type="submit" class="primary">Save</button>
-      </div>
     </form>
-  </dialog>
+
+    <template #actions>
+      <button type="button" @click="emit('close')">Cancel</button>
+      <button type="submit" :form="`${uid}-form`" class="primary">Save</button>
+    </template>
+  </BaseDialog>
 </template>
 
 <style scoped>
 .form {
-  display: flex;
-  flex-direction: column;
   gap: 1rem;
-  padding: 1.25rem;
-}
-
-h3 {
-  font-size: 1.1rem;
-  font-weight: 600;
 }
 
 .shiny-toggle {

@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, useId } from 'vue'
+import { computed, ref } from 'vue'
 import { formatSlug, iconUrl } from '@/api/pokeapi'
 import { PARTY_LIMIT, useEncountersStore, type Encounter } from '@/stores/encounters'
 import { useSettingsStore } from '@/stores/settings'
+import BaseDialog from '../base/BaseDialog.vue'
 
 /**
  * Picks boxed soul-link pairs to add to the party. Each pair shows both Pokémon as menu icons
@@ -21,8 +22,6 @@ const emit = defineEmits<{
 
 const store = useEncountersStore()
 const settings = useSettingsStore()
-const dialog = ref<HTMLDialogElement | null>(null)
-const uid = useId()
 
 /** Both Pokémon of a pair, this player's first. */
 function ordered(e: Encounter) {
@@ -59,97 +58,91 @@ const confirmLabel = computed(() =>
 function confirm() {
   if (selected.value.length) emit('add', [...selected.value])
 }
-
-onMounted(() => dialog.value?.showModal())
 </script>
 
 <template>
-  <dialog ref="dialog" class="dialog" :aria-labelledby="`${uid}-title`" @close="emit('close')">
-    <div class="body">
-      <h3 :id="`${uid}-title`">Add to {{ settings.displayName(player) }}'s party</h3>
-
-      <p v-if="!store.boxMembers.length" class="empty">No Pokémon in the box.</p>
-      <ul v-else class="box" aria-label="Boxed Pokémon">
-        <li v-for="m in store.boxMembers" :key="m.slug">
-          <button
-            type="button"
-            class="pair"
-            :class="{ selected: isSelected(m.slug) }"
-            :aria-pressed="isSelected(m.slug)"
-            :disabled="full && !isSelected(m.slug)"
-            :title="full && !isSelected(m.slug) ? 'Party is full' : label(m.encounter)"
-            :aria-label="`Select ${label(m.encounter)}`"
-            @click="toggle(m.slug)"
-          >
-            <span class="icons">
-              <img
-                v-for="(p, i) in ordered(m.encounter)"
-                :key="i"
-                :src="iconUrl(p!.speciesId)"
-                alt=""
-                width="40"
-                height="30"
-                :class="{ partner: i > 0 }"
-              />
-            </span>
-            <span class="name">{{
-              m.encounter.nickname || formatSlug(ordered(m.encounter)[0]!.species)
-            }}</span>
-          </button>
-        </li>
-      </ul>
-
-      <div class="actions">
-        <span v-if="store.boxMembers.length" class="count" aria-live="polite">
-          {{ selected.length }} selected · {{ room }} free {{ room === 1 ? 'slot' : 'slots' }}
-        </span>
-        <button type="button" class="cancel" @click="emit('close')">Cancel</button>
+  <BaseDialog
+    :title="`Add to ${settings.displayName(player)}'s party`"
+    width="40rem"
+    @close="emit('close')"
+  >
+    <p v-if="!store.boxMembers.length" class="empty">No Pokémon in the box.</p>
+    <ul v-else class="box" aria-label="Boxed Pokémon">
+      <li v-for="m in store.boxMembers" :key="m.slug">
         <button
-          v-if="store.boxMembers.length"
           type="button"
-          class="confirm"
-          :disabled="!selected.length"
-          @click="confirm"
+          class="pair"
+          :class="{ selected: isSelected(m.slug) }"
+          :aria-pressed="isSelected(m.slug)"
+          :disabled="full && !isSelected(m.slug)"
+          :title="full && !isSelected(m.slug) ? 'Party is full' : label(m.encounter)"
+          :aria-label="`Select ${label(m.encounter)}`"
+          @click="toggle(m.slug)"
         >
-          {{ confirmLabel }}
+          <span class="icons">
+            <img
+              v-for="(p, i) in ordered(m.encounter)"
+              :key="i"
+              :src="iconUrl(p!.speciesId)"
+              width="40"
+              height="30"
+              :class="{ partner: i > 0 }"
+            />
+          </span>
+          <span class="name">{{
+            m.encounter.nickname || formatSlug(ordered(m.encounter)[0]!.species)
+          }}</span>
         </button>
-      </div>
-    </div>
-  </dialog>
+      </li>
+    </ul>
+
+    <template #actions>
+      <span v-if="store.boxMembers.length" class="count" aria-live="polite">
+        {{ selected.length }} selected · {{ room }} free {{ room === 1 ? 'slot' : 'slots' }}
+      </span>
+      <button type="button" class="cancel" @click="emit('close')">Cancel</button>
+      <button
+        v-if="store.boxMembers.length"
+        type="button"
+        class="primary confirm"
+        :disabled="!selected.length"
+        @click="confirm"
+      >
+        {{ confirmLabel }}
+      </button>
+    </template>
+  </BaseDialog>
 </template>
 
 <style scoped>
-.dialog {
-  /* Size of the menu icons (1 = native 40×30). Everything icon-related below follows it. */
-  --icon-scale: 1.5;
-  /* Size of the selected-pair circle relative to the icons (1 = 2rem at icon scale 1). */
-  --circle-scale: 1;
-}
-
-.body {
-  display: flex;
-  flex-direction: column;
-  gap: 0.6rem;
-  padding: 0.9rem;
-}
-
-h3 {
-  font-size: 1.1rem;
-  font-weight: 600;
-}
-
 .empty {
   opacity: 0.7;
 }
 
-/* A tightly packed grid of boxed pairs, like a PC box. */
+/* A tightly packed 6×6 grid of boxed pairs, like a PC box. Always 6 rows tall; more than 36 pairs
+   add rows and the dialog scrolls. */
 .box {
+  /* Size of the menu icons (1 = native 40×30). Everything icon-related below follows it. */
+  --icon-scale: 1.5;
+  /* Size of the selected-pair circle relative to the icons (1 = 2rem at icon scale 1). */
+  --circle-scale: 1;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(calc(4rem * var(--icon-scale)), 1fr));
+  /* Each row fits the icons and the name. */
+  --row: calc(30px * var(--icon-scale) + 1.1rem);
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-rows: repeat(6, var(--row));
+  grid-auto-rows: var(--row);
   gap: 0;
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* Small screens: smaller icons, so six still fit across. */
+@media (max-width: 40rem) {
+  .box {
+    --icon-scale: 0.75;
+  }
 }
 
 .pair {
@@ -235,35 +228,10 @@ h3 {
   white-space: nowrap;
 }
 
-.actions {
-  align-items: center;
-}
-
 .count {
   margin-right: auto;
   font-size: 0.8rem;
   opacity: 0.7;
   font-variant-numeric: tabular-nums;
-}
-
-.cancel,
-.confirm {
-  padding: 0.4rem 0.9rem;
-  border: 1px solid var(--color-border);
-  border-radius: 6px;
-  background: var(--color-background-soft);
-  color: var(--color-text);
-  font: inherit;
-  cursor: pointer;
-}
-.confirm {
-  border-color: transparent;
-  background: hsla(160, 100%, 30%, 1);
-  color: #fff;
-}
-
-.confirm:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
 }
 </style>

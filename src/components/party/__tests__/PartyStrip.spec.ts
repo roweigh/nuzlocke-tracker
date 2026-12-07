@@ -95,10 +95,10 @@ describe('CurrentParty', () => {
     // Slot 1: nickname shown; species only in the tooltip (no species line, to give the sprite room).
     expect(leftSlots[0]!.get('.name').text()).toBe('Twin')
     expect(leftSlots[0]!.find('.species').exists()).toBe(false)
-    expect(leftSlots[0]!.get('.slot').attributes('title')).toBe('Twin (Patrat)')
+    expect(leftSlots[0]!.attributes('title')).toBe('Twin (Patrat)')
     // Slot 2: no nickname, species shown as the name.
     expect(leftSlots[1]!.get('.name').text()).toBe('Mr Mime')
-    expect(leftSlots[1]!.get('.slot').attributes('title')).toBe('Mr Mime')
+    expect(leftSlots[1]!.attributes('title')).toBe('Mr Mime')
     expect(left.findAll('.slot.empty')).toHaveLength(4)
     expect(left.findAll('.slot.empty svg')).toHaveLength(4)
     expect(leftSlots[0]!.find('svg').exists()).toBe(false)
@@ -106,7 +106,7 @@ describe('CurrentParty', () => {
     // Same pairs, same slots, other player's side.
     const rightSlots = right.findAll('li')
     expect(rightSlots[0]!.get('.name').text()).toBe('Twin')
-    expect(rightSlots[0]!.get('.slot').attributes('title')).toBe('Twin (Purrloin)')
+    expect(rightSlots[0]!.attributes('title')).toBe('Twin (Purrloin)')
     expect(rightSlots[1]!.get('.name').text()).toBe('Patrat')
   })
 
@@ -141,7 +141,7 @@ describe('CurrentParty', () => {
       await flushPromises()
       const store = useEncountersStore()
 
-      await left.findAll('li')[0]!.get('.sprite.clickable').trigger('click')
+      await left.findAll('li')[0]!.get('.clickable').trigger('click')
       expect(store.get('unova-route-19')?.placement).toBe('box')
       // Mr Mime's pair moves up into the first slot on both strips.
       expect(left.findAll('li')[0]!.get('.name').text()).toBe('Mr Mime')
@@ -168,7 +168,7 @@ describe('CurrentParty', () => {
       const store = useEncountersStore()
       expect(wrapper.findComponent(BoxPickerDialog).exists()).toBe(false)
 
-      await wrapper.get('.slot.empty .sprite.clickable').trigger('click')
+      await wrapper.get('.slot.empty .clickable').trigger('click')
 
       const dialog = wrapper.getComponent(BoxPickerDialog)
       expect(dialog.get('h3').text()).toBe("Add to Sam's party")
@@ -219,7 +219,7 @@ describe('CurrentParty', () => {
       boxPair('unova-route-4', 'One', 504)
       boxPair('unova-route-5', 'Two', 504)
       const wrapper = mountStrip(0)
-      await wrapper.get('.slot.empty .sprite.clickable').trigger('click')
+      await wrapper.get('.slot.empty .clickable').trigger('click')
 
       const pairs = wrapper.getComponent(BoxPickerDialog).findAll('button.pair')
       await pairs[0]!.trigger('click')
@@ -232,7 +232,7 @@ describe('CurrentParty', () => {
     it('adds nothing on cancel', async () => {
       seedParty()
       const wrapper = mountStrip(0)
-      await wrapper.get('.slot.empty .sprite.clickable').trigger('click')
+      await wrapper.get('.slot.empty .clickable').trigger('click')
       const dialog = wrapper.getComponent(BoxPickerDialog)
       await dialog.get('button.pair').trigger('click')
       await dialog.get('button.cancel').trigger('click')
@@ -243,7 +243,7 @@ describe('CurrentParty', () => {
 
     it('says so when the box is empty, and closes on cancel', async () => {
       const wrapper = mountStrip(0)
-      await wrapper.get('.slot.empty .sprite.clickable').trigger('click')
+      await wrapper.get('.slot.empty .clickable').trigger('click')
 
       const dialog = wrapper.getComponent(BoxPickerDialog)
       expect(dialog.text()).toContain('No Pokémon in the box.')
@@ -302,7 +302,7 @@ describe('CurrentParty', () => {
       // No banner, no red slot border, and the slot's own tooltip is unchanged.
       expect(left.find('.dupe-warning').exists()).toBe(false)
       expect(left.find('.slot.duplicate').exists()).toBe(false)
-      expect(slot(left, 0).get('.slot').attributes('title')).toBe('Fishy (Frillish)')
+      expect(slot(left, 0).attributes('title')).toBe('Fishy (Frillish)')
     })
 
     describe('custom tooltip', () => {
@@ -330,7 +330,7 @@ describe('CurrentParty', () => {
         const tip = left.get('.tooltip')
         expect(tip.attributes('role')).toBe('tooltip')
         expect(badge.attributes('aria-describedby')).toBe(tip.attributes('id'))
-        expect(tip.attributes('style')).toContain('position: fixed')
+        expect(tip.classes()).toContain('right') // opens towards the page content
         expect(tip.get('.tip-title').text()).toBe('Duplicate type')
         expect(tip.get('.type').text()).toBe('Water')
         // Roy's Fishy isn't listed in its own tooltip.
@@ -343,6 +343,7 @@ describe('CurrentParty', () => {
         const other = slot(right, 1).get('.dupe-badge')
         await other.trigger('focus')
         expect(rows(right)).toEqual(['Roy Fishy (Frillish)'])
+        expect(right.get('.tooltip').classes()).toContain('left')
         await other.trigger('blur')
         expect(right.find('.tooltip').exists()).toBe(false)
       })
@@ -358,7 +359,7 @@ describe('CurrentParty', () => {
       })
     })
 
-    it('only boxes the Pokémon when its sprite is clicked, not the badge', async () => {
+    it('only boxes the Pokémon when its sprite is clicked, not the badge or text', async () => {
       typed('a', 1000, ['frillish', 592, 'water'], ['basculin', 550, 'water'])
       const left = mountStrip(0)
       await flushPromises()
@@ -367,7 +368,10 @@ describe('CurrentParty', () => {
       await slot(left, 0).get('.dupe-badge').trigger('click')
       expect(store.get('a')?.placement).toBe('party')
 
-      await slot(left, 0).get('.sprite').trigger('click')
+      await slot(left, 0).get('.info').trigger('click')
+      expect(store.get('a')?.placement).toBe('party')
+
+      await slot(left, 0).get('img').trigger('click')
       expect(store.get('a')?.placement).toBe('box')
     })
 

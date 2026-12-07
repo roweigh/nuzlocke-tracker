@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, useId, watch } from 'vue'
 import { getPokemonTypes, idFromUrl } from '@/api/pokeapi'
+import BaseDialog from './base/BaseDialog.vue'
 import PokemonCombobox from './PokemonCombobox.vue'
 import { usePokemonOptions } from '@/composables/usePokemonOptions'
 import { NATURES } from '@/data/natures'
@@ -31,7 +32,6 @@ const STATUSES: { value: EncounterStatus; label: string }[] = [
   { value: 'missed', label: 'Missed' },
 ]
 
-const dialog = ref<HTMLDialogElement | null>(null)
 const uid = useId()
 
 const settings = useSettingsStore()
@@ -197,16 +197,17 @@ async function onSave() {
 }
 
 onMounted(() => {
-  dialog.value?.showModal()
   void load()
 })
 </script>
 
 <template>
-  <dialog ref="dialog" class="dialog" :aria-labelledby="`${uid}-title`" @close="emit('close')">
-    <form class="form" @submit.prevent="onSave">
-      <h3 :id="`${uid}-title`">{{ initial ? 'Edit' : 'Add' }} encounter — {{ locationName }}</h3>
-
+  <BaseDialog
+    :title="`${initial ? 'Edit' : 'Add'} encounter — ${locationName}`"
+    width="70rem"
+    @close="emit('close')"
+  >
+    <form :id="`${uid}-form`" class="flex-col form" @submit.prevent="onSave">
       <label class="field">
         <span class="label-strong"
           >Nickname <span v-if="settings.soulLink" class="muted">(shared)</span></span
@@ -288,30 +289,18 @@ onMounted(() => {
       </fieldset>
 
       <p v-if="formError" class="error" role="alert">{{ formError }}</p>
-
-      <div class="actions">
-        <button type="button" @click="emit('close')">Cancel</button>
-        <button type="submit" class="primary">Save</button>
-      </div>
     </form>
-  </dialog>
+
+    <template #actions>
+      <button type="button" @click="emit('close')">Cancel</button>
+      <button type="submit" :form="`${uid}-form`" class="primary">Save</button>
+    </template>
+  </BaseDialog>
 </template>
 
 <style scoped>
-.dialog {
-  width: min(70rem, calc(100vw - 2rem));
-}
-
 .form {
-  display: flex;
-  flex-direction: column;
   gap: 1rem;
-  padding: 1.25rem;
-}
-
-h3 {
-  font-size: 1.1rem;
-  font-weight: 600;
 }
 
 fieldset {
@@ -471,15 +460,5 @@ select {
 
 .label-strong .muted {
   font-weight: 400;
-}
-
-button {
-  padding: 0.4rem 0.9rem;
-  border: 1px solid var(--color-border);
-  border-radius: 6px;
-  background: var(--color-background-soft);
-  color: var(--color-text);
-  font: inherit;
-  cursor: pointer;
 }
 </style>

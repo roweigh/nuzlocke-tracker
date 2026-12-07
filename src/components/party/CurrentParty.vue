@@ -82,16 +82,16 @@ function onAdd(slugs: string[]) {
     <div class="strip-name">{{ name }}</div>
 
     <ol class="slots">
-      <li v-for="s in slots" :key="s.key">
-        <PartySlot
-          :pokemon="s.pokemon"
-          :nickname="s.nickname"
-          :clash="s.clash"
-          :tip-side="player === 0 ? 'right' : 'left'"
-          :readonly="readonly"
-          @activate="onActivate(s.key, !!s.pokemon)"
-        />
-      </li>
+      <PartySlot
+        v-for="s in slots"
+        :key="s.key"
+        :pokemon="s.pokemon"
+        :nickname="s.nickname"
+        :clash="s.clash"
+        :tip-side="player === 0 ? 'right' : 'left'"
+        :readonly="readonly"
+        @activate="onActivate(s.key, !!s.pokemon)"
+      />
     </ol>
   </aside>
 </template>

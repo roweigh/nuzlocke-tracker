@@ -1,15 +1,15 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, useId } from 'vue'
+import { computed, ref, useId } from 'vue'
 import { useEncountersStore } from '@/stores/encounters'
 import { useSettingsStore } from '@/stores/settings'
+import BaseDialog from './base/BaseDialog.vue'
 
 /** Run settings: soul link on/off, run name and player names. Changes apply on Save. */
 const emit = defineEmits<{ close: [] }>()
 
 const settings = useSettingsStore()
-const encounters = useEncountersStore()
-const dialog = ref<HTMLDialogElement | null>(null)
 const uid = useId()
+const encounters = useEncountersStore()
 
 // Draft (applied on Save, discarded on Cancel).
 const soulLink = ref(settings.soulLink)
@@ -37,15 +37,11 @@ function onSave() {
   if (turningOff) encounters.clearPlayerTwo()
   emit('close')
 }
-
-onMounted(() => dialog.value?.showModal())
 </script>
 
 <template>
-  <dialog ref="dialog" class="dialog" :aria-labelledby="`${uid}-title`" @close="emit('close')">
-    <form class="form" @submit.prevent="onSave">
-      <h3 :id="`${uid}-title`">Run settings</h3>
-
+  <BaseDialog title="Run settings" width="26rem" @close="emit('close')">
+    <form :id="`${uid}-form`" class="flex-col form" @submit.prevent="onSave">
       <label class="switch-row">
         <span class="switch-text">
           <span class="label-strong">Soul Link</span>
@@ -84,30 +80,20 @@ onMounted(() => dialog.value?.showModal())
           <input v-model="names[1]" name="player-1" maxlength="20" autocomplete="off" />
         </label>
       </div>
-
-      <div class="actions">
-        <button type="button" class="cancel" @click="emit('close')">Cancel</button>
-        <button type="submit" class="primary" :disabled="nameMissing">Save</button>
-      </div>
     </form>
-  </dialog>
+
+    <template #actions>
+      <button type="button" class="cancel" @click="emit('close')">Cancel</button>
+      <button type="submit" :form="`${uid}-form`" class="primary" :disabled="nameMissing">
+        Save
+      </button>
+    </template>
+  </BaseDialog>
 </template>
 
 <style scoped>
-.dialog {
-  width: min(26rem, calc(100vw - 2rem));
-}
-
 .form {
-  display: flex;
-  flex-direction: column;
   gap: 1rem;
-  padding: 1.25rem;
-}
-
-h3 {
-  font-size: 1.1rem;
-  font-weight: 600;
 }
 
 .field {
@@ -202,15 +188,5 @@ input:not([type='checkbox']) {
 .switch:focus-visible {
   outline: 2px solid hsla(160, 100%, 37%, 1);
   outline-offset: 2px;
-}
-
-button {
-  padding: 0.4rem 0.9rem;
-  border: 1px solid var(--color-border);
-  border-radius: 6px;
-  background: var(--color-background-soft);
-  color: var(--color-text);
-  font: inherit;
-  cursor: pointer;
 }
 </style>

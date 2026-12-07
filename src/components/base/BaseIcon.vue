@@ -4,12 +4,12 @@ import { computed } from 'vue'
 const props = withDefaults(
   defineProps<{
     icon: string
-    size?: 'sm' | 'md' | 'lg'
     color?: string
+    size?: 'sm' | 'md' | 'lg'
   }>(),
   {
-    size: 'sm',
     color: 'currentColor',
+    size: 'sm',
   },
 )
 

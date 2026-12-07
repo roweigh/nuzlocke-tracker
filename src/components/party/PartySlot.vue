@@ -7,14 +7,12 @@ import { usePokemonTypes } from '@/composables/usePokemonTypes'
 import type { PlayerPokemon } from '@/stores/encounters'
 
 import BaseIcon from '../base/BaseIcon.vue'
-import PokemonSprite, { type Clash } from '../PokemonSprite.vue'
 import TypeChips from '../TypeChips.vue'
+import PokemonSprite, { type Clash } from '../PokemonSprite.vue'
 
 const props = defineProps<{
   pokemon: PlayerPokemon | null
-  /** The pair's shared nickname. */
   nickname?: string
-  /** Set when this Pokémon breaks the dupe-type clause. */
   clash?: Clash | null
   /** Which side of the badge the clash tooltip opens on (towards the page content). */
   tipSide?: 'left' | 'right'
@@ -45,24 +43,27 @@ const { types } = usePokemonTypes(() => props.pokemon?.speciesId)
 </script>
 
 <template>
-  <div class="slot" :class="pokemon ? 'filled' : 'empty'" :title="tooltip">
-    <div class="sprite" :class="{ clickable: !readonly }" @click="handleClick">
-      <PokemonSprite
-        v-if="pokemon"
-        class="sprite-fill"
-        :id="pokemon.speciesId"
-        :shiny="pokemon.shiny"
-        :clash="clash"
-        :tip-side="tipSide"
-      />
-      <BaseIcon v-else :icon="mdiPokeball" />
-    </div>
+  <li class="slot" :class="pokemon ? 'filled' : 'empty'" :title="tooltip">
+    <div class="sprite">
+      <template v-if="pokemon">
+        <PokemonSprite
+          class="sprite-fill"
+          :class="{ clickable: !readonly }"
+          :id="pokemon.speciesId"
+          :shiny="pokemon.shiny"
+          :clash="clash"
+          :tip-side="tipSide"
+          @click="handleClick"
+        />
+        <div class="info">
+          <span class="name">{{ name }}</span>
+          <TypeChips v-if="types.length" class="slot-types" :types :clash-type="clash?.type" />
+        </div>
+      </template>
 
-    <div v-if="pokemon" class="info">
-      <span class="name">{{ name }}</span>
-      <TypeChips v-if="types.length" class="slot-types" :types :clash-type="clash?.type" />
+      <BaseIcon v-else :class="{ clickable: !readonly }" :icon="mdiPokeball" @click="handleClick" />
     </div>
-  </div>
+  </li>
 </template>
 
 <style scoped>
@@ -72,7 +73,6 @@ const { types } = usePokemonTypes(() => props.pokemon?.speciesId)
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.1rem;
   height: 100%;
   /* Breathing room between stacked Pokémon; none at the sides, so sprites stay big. */
   padding: 0.35rem 0;
@@ -81,26 +81,24 @@ const { types } = usePokemonTypes(() => props.pokemon?.speciesId)
   text-align: center;
 }
 
-/* The sprite takes all the space the text doesn't need. */
+/* Two rows: the text takes what it needs, and the sprite gets the rest. */
 .sprite {
   position: relative;
-  display: flex;
-  justify-content: center;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  place-items: center;
   flex: 1 1 auto;
   width: 100%;
   min-height: 0;
 }
 
-/* Sprites are 96×96 canvases with a wide transparent margin, so the image box bleeds past the
-   sprite area to draw the Pokémon itself larger. Tune with --sprite-bleed.
-   It's a centred square like the image, so badges sit at the image's corner. Centred by the
-   parent's flex: a transform here would break the tooltip's fixed position.
-   (`.sprite >` outranks PokemonSprite's own root rule, which would otherwise keep it
-   position: relative and shift it up-left instead of growing it.) */
+/* Sprites are 96×96 canvases with a wide transparent margin, so the image box bleeds past its row
+   to draw the Pokémon itself larger. Tune with --sprite-bleed.
+   It's a centred square like the image, so badges sit at the image's corner.
+   (`.sprite >` outranks PokemonSprite's own width and height.) */
 .sprite > .sprite-fill {
   --bleed: var(--sprite-bleed, 18%);
-  position: absolute;
-  top: calc(-1 * var(--bleed));
   display: block;
   width: auto;
   max-width: calc(100% + 2 * var(--bleed));
@@ -117,25 +115,24 @@ const { types } = usePokemonTypes(() => props.pokemon?.speciesId)
   opacity: 0.25;
 }
 
-/* The sprite (or empty-slot Poké Ball) is the click target. On hover it brightens only:
+/* Only the sprite (or empty-slot Poké Ball) is clickable, not the text. On hover it brightens only:
    the artwork itself gets brighter and more vivid, with no glow, box or background. */
-.sprite.clickable {
-  border-radius: 8px;
+.clickable {
   cursor: pointer;
 }
 
-.sprite.clickable :deep(img),
-.sprite.clickable > svg {
+.clickable :deep(img),
+svg.clickable {
   transition:
     filter 0.12s ease,
     opacity 0.12s ease;
 }
 
-.sprite.clickable:hover :deep(img) {
+.clickable:hover :deep(img) {
   filter: brightness(1.2) saturate(1.4);
 }
 
-.sprite.clickable:hover > svg {
+.sprite > svg.clickable:hover {
   opacity: 0.5;
 }
 
@@ -149,6 +146,7 @@ const { types } = usePokemonTypes(() => props.pokemon?.speciesId)
   align-items: center;
   width: 100%;
   min-width: 0;
+  margin-top: 0.1rem;
   line-height: 1.25;
 }
 

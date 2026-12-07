@@ -40,7 +40,7 @@ const activeIndex = ref(-1)
 
 // The list floats (position: fixed) below the field, independent of any scrolling parent.
 const field = ref<HTMLElement | null>(null)
-const { style: popupStyle } = useFixedPopup(field, open, () => 'below')
+const { style: popupStyle } = useFixedPopup(field, open)
 
 const byName = computed(() => {
   const map = new Map<string, PokemonOption>()

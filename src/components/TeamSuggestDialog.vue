@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, useId, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { formatSlug, getPokemonTypes, iconUrl } from '@/api/pokeapi'
 import { suggestTeams, type SuggestedTeam } from '@/data/teamSuggestions'
 import { TYPES } from '@/data/typeChart'
 import { useEncountersStore } from '@/stores/encounters'
 import { useSettingsStore, type TeamRanking } from '@/stores/settings'
 import { useShareStore } from '@/stores/share'
+import BaseDialog from './base/BaseDialog.vue'
 import TypeChips from './TypeChips.vue'
 
 /**
@@ -19,8 +20,6 @@ const store = useEncountersStore()
 const settings = useSettingsStore()
 /** Guests (viewing a shared run signed out) can look but not change the party. */
 const share = useShareStore()
-const dialog = ref<HTMLDialogElement | null>(null)
-const uid = useId()
 
 const candidates = computed(() =>
   Object.entries(store.encounters).map(([slug, encounter]) => ({ slug, encounter })),
@@ -138,103 +137,73 @@ function useTeam(slugs: string[]) {
   store.setParty(slugs)
   emit('close')
 }
-
-onMounted(() => dialog.value?.showModal())
 </script>
 
 <template>
-  <dialog ref="dialog" class="dialog" :aria-labelledby="`${uid}-title`" @close="emit('close')">
-    <div class="body">
-      <h3 :id="`${uid}-title`">Suggested teams</h3>
+  <BaseDialog title="Suggested teams" width="52rem" @close="emit('close')">
+    <div class="toggle" role="radiogroup" aria-label="Rank teams by">
+      <label v-for="r in RANKINGS" :key="r.value" :class="{ checked: ranking === r.value }">
+        <input v-model="ranking" type="radio" name="team-ranking" :value="r.value" />
+        {{ r.label }}
+      </label>
+    </div>
 
-      <div class="toggle" role="radiogroup" aria-label="Rank teams by">
-        <label v-for="r in RANKINGS" :key="r.value" :class="{ checked: ranking === r.value }">
-          <input v-model="ranking" type="radio" name="team-ranking" :value="r.value" />
-          {{ r.label }}
-        </label>
-      </div>
+    <p v-if="!hasCandidates" class="empty">Catch some Pokémon first.</p>
+    <p v-else-if="coverage && typesLoading" class="empty">Loading types…</p>
+    <p v-else-if="!result.teams.length" class="empty">
+      No valid team: every combination repeats a primary type.
+    </p>
 
-      <p v-if="!hasCandidates" class="empty">Catch some Pokémon first.</p>
-      <p v-else-if="coverage && typesLoading" class="empty">Loading types…</p>
-      <p v-else-if="!result.teams.length" class="empty">
-        No valid team: every combination repeats a primary type.
+    <template v-else>
+      <p class="summary">
+        <strong>{{ countText }}</strong> valid {{ result.size }}-{{ unit }}
+        {{ result.count === 1 ? 'team' : 'teams' }}, no repeated primary types
+        <span class="ranking"> · ranked by {{ rankingSummary }} </span>
+      </p>
+      <p v-if="coverage && typesFailed" class="note">
+        Types for {{ typesFailed }} Pokémon couldn't be loaded; they count as resisting nothing.
       </p>
 
-      <template v-else>
-        <p class="summary">
-          <strong>{{ countText }}</strong> valid {{ result.size }}-{{ unit }}
-          {{ result.count === 1 ? 'team' : 'teams' }}, no repeated primary types
-          <span class="ranking"> · ranked by {{ rankingSummary }} </span>
-        </p>
-        <p v-if="coverage && typesFailed" class="note">
-          Types for {{ typesFailed }} Pokémon couldn't be loaded; they count as resisting nothing.
-        </p>
-
-        <ol class="teams">
-          <li v-for="(team, n) in result.teams" :key="team.slugs.join('|')" class="team">
-            <span class="rank">{{ n + 1 }}</span>
-            <ul class="pairs">
-              <li
-                v-for="slug in team.slugs"
-                :key="slug"
-                class="pair"
-                :title="store.get(slug)?.nickname"
-              >
-                <span v-for="(p, i) in monsOf(slug)" :key="i" class="mon">
-                  <img
-                    :src="iconUrl(p!.speciesId)"
-                    :alt="formatSlug(p!.species)"
-                    :title="formatSlug(p!.species)"
-                    width="40"
-                    height="30"
-                  />
-                  <TypeChips class="mon-type" :types="typeChip(p!.primaryType)" />
-                </span>
-              </li>
-            </ul>
-            <span
-              v-if="closest && partySlugs.length"
-              class="kept"
-              title="Pairs already in the party"
+      <ol class="teams">
+        <li v-for="(team, n) in result.teams" :key="team.slugs.join('|')" class="team">
+          <span class="rank">{{ n + 1 }}</span>
+          <ul class="pairs">
+            <li
+              v-for="slug in team.slugs"
+              :key="slug"
+              class="pair"
+              :title="store.get(slug)?.nickname"
             >
-              Keeps {{ team.kept }} of {{ partySlugs.length }}
-            </span>
-            <span v-if="coverage && team.coverage" class="coverage" :title="uncoveredTitle(team)">
-              {{ resistsText(team) }}
-            </span>
-            <span class="level" title="Total level">Σ Lv {{ team.totalLevel }}</span>
-            <span v-if="isCurrent(team.slugs)" class="current">Current party</span>
-            <button v-else-if="!share.guest" type="button" class="use" @click="useTeam(team.slugs)">
-              Use this team
-            </button>
-          </li>
-        </ol>
-      </template>
-
-      <div class="actions">
-        <button type="button" class="close" @click="emit('close')">Close</button>
-      </div>
-    </div>
-  </dialog>
+              <span v-for="(p, i) in monsOf(slug)" :key="i" class="mon">
+                <img
+                  :src="iconUrl(p!.speciesId)"
+                  :alt="formatSlug(p!.species)"
+                  :title="formatSlug(p!.species)"
+                  width="40"
+                  height="30"
+                />
+                <TypeChips class="mon-type" :types="typeChip(p!.primaryType)" />
+              </span>
+            </li>
+          </ul>
+          <span v-if="closest && partySlugs.length" class="kept" title="Pairs already in the party">
+            Keeps {{ team.kept }} of {{ partySlugs.length }}
+          </span>
+          <span v-if="coverage && team.coverage" class="coverage" :title="uncoveredTitle(team)">
+            {{ resistsText(team) }}
+          </span>
+          <span class="level" title="Total level">Σ Lv {{ team.totalLevel }}</span>
+          <span v-if="isCurrent(team.slugs)" class="current">Current party</span>
+          <button v-else-if="!share.guest" type="button" class="use" @click="useTeam(team.slugs)">
+            Use this team
+          </button>
+        </li>
+      </ol>
+    </template>
+  </BaseDialog>
 </template>
 
 <style scoped>
-.dialog {
-  width: min(52rem, calc(100vw - 2rem));
-}
-
-.body {
-  display: flex;
-  flex-direction: column;
-  gap: 0.9rem;
-  padding: 1.25rem;
-}
-
-h3 {
-  font-size: 1.1rem;
-  font-weight: 600;
-}
-
 .empty,
 /* How the teams are ranked: segmented toggle. */
 .toggle {
@@ -381,8 +350,7 @@ h3 {
   opacity: 0.8;
 }
 
-.use,
-.close {
+.use {
   padding: 0.35rem 0.8rem;
   border: 1px solid var(--color-border);
   border-radius: 6px;

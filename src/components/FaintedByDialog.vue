@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { onMounted, ref, useId } from 'vue'
 import { formatSlug } from '@/api/pokeapi'
 import type { Encounter } from '@/stores/encounters'
 import { useSettingsStore } from '@/stores/settings'
+import BaseDialog from './base/BaseDialog.vue'
 import PokemonSprite from './PokemonSprite.vue'
 
 /** Soul link: asks which of the pair actually fainted (both die), or blames them both. */
@@ -14,8 +14,6 @@ const emit = defineEmits<{
 }>()
 
 const settings = useSettingsStore()
-const dialog = ref<HTMLDialogElement | null>(null)
-const uid = useId()
 
 /** e.g. "Roy's Twin (Patrat)", or "Roy's Patrat" without a nickname. */
 function label(i: 0 | 1): string {
@@ -24,65 +22,44 @@ function label(i: 0 | 1): string {
   const name = props.encounter.nickname ? `${props.encounter.nickname} (${species})` : species
   return `${settings.displayName(i)}'s ${name}`
 }
-
-onMounted(() => dialog.value?.showModal())
 </script>
 
 <template>
-  <dialog ref="dialog" class="dialog" :aria-labelledby="`${uid}-title`" @close="emit('close')">
-    <div class="body">
-      <h3 :id="`${uid}-title`">Who fainted?</h3>
-      <p class="hint">In a soul link both go down — but who actually fell?</p>
+  <BaseDialog title="Who fainted?" width="26rem" @close="emit('close')">
+    <p class="hint">In a soul link both go down — but who actually fell?</p>
 
-      <div class="choices">
-        <button
-          v-for="i in [0, 1] as const"
-          :key="i"
-          type="button"
-          class="choice"
-          :data-player="i"
-          @click="emit('pick', i)"
-        >
-          <span class="sprite">
-            <PokemonSprite
-              v-if="encounter.players[i]"
-              :id="encounter.players[i]!.speciesId"
-              :shiny="encounter.players[i]!.shiny"
-              :size="48"
-            />
-          </span>
-          <span class="label">{{ label(i) }}</span>
-        </button>
-      </div>
-
-      <button type="button" class="choice shared" @click="emit('pick', 'shared')">
-        It was a shared responsibility 🤝
+    <div class="choices">
+      <button
+        v-for="i in [0, 1] as const"
+        :key="i"
+        type="button"
+        class="choice"
+        :data-player="i"
+        @click="emit('pick', i)"
+      >
+        <span class="sprite">
+          <PokemonSprite
+            v-if="encounter.players[i]"
+            :id="encounter.players[i]!.speciesId"
+            :shiny="encounter.players[i]!.shiny"
+            :size="48"
+          />
+        </span>
+        <span class="label">{{ label(i) }}</span>
       </button>
-
-      <div class="actions">
-        <button type="button" class="cancel" @click="emit('close')">Cancel</button>
-      </div>
     </div>
-  </dialog>
+
+    <button type="button" class="choice shared" @click="emit('pick', 'shared')">
+      It was a shared responsibility 🤝
+    </button>
+
+    <template #actions>
+      <button type="button" class="cancel" @click="emit('close')">Cancel</button>
+    </template>
+  </BaseDialog>
 </template>
 
 <style scoped>
-.dialog {
-  width: min(26rem, calc(100vw - 2rem));
-}
-
-.body {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  padding: 1.25rem;
-}
-
-h3 {
-  font-size: 1.1rem;
-  font-weight: 600;
-}
-
 .hint {
   font-size: 0.85rem;
   opacity: 0.7;
@@ -138,10 +115,5 @@ button:focus-visible {
   padding: 0.5rem;
   font-style: italic;
   opacity: 0.8;
-}
-
-.cancel {
-  padding: 0.4rem 0.9rem;
-  border-radius: 6px;
 }
 </style>

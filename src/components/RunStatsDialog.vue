@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, useId } from 'vue'
+import { computed, ref } from 'vue'
 import { runStats } from '@/data/runStats'
 import { useAttemptsStore } from '@/stores/attempts'
 import { useEncountersStore } from '@/stores/encounters'
 import { useSettingsStore } from '@/stores/settings'
+import BaseDialog from './base/BaseDialog.vue'
 
 /**
  * Stats: encounters by status, blunders per player, and % alive of caught. A toggle switches
@@ -14,8 +15,6 @@ const emit = defineEmits<{ close: [] }>()
 const store = useEncountersStore()
 const attempts = useAttemptsStore()
 const settings = useSettingsStore()
-const dialog = ref<HTMLDialogElement | null>(null)
-const uid = useId()
 
 type Scope = 'run' | 'all'
 const scope = ref<Scope>('run')
@@ -76,103 +75,71 @@ const alivePercent = computed(() =>
 )
 
 const pct = (r: Row) => (r.max ? (r.value / r.max) * 100 : 0)
-
-onMounted(() => dialog.value?.showModal())
 </script>
 
 <template>
-  <dialog ref="dialog" class="dialog" :aria-labelledby="`${uid}-title`" @close="emit('close')">
-    <div class="body">
-      <h3 :id="`${uid}-title`">Stats</h3>
-
-      <!-- This run / all runs -->
-      <div class="scope" role="radiogroup" aria-label="Stats for">
-        <label v-for="s in scopes" :key="s.value" :class="{ checked: scope === s.value }">
-          <input v-model="scope" type="radio" name="scope" :value="s.value" />
-          {{ s.label }}
-        </label>
-      </div>
-
-      <p v-if="!stats.total" class="empty">No encounters yet.</p>
-
-      <template v-else>
-        <section class="section" data-section="encounters">
-          <h4>
-            <strong>{{ stats.total }}</strong>
-            {{ stats.total === 1 ? 'encounter' : 'encounters' }}
-            <span v-if="scope === 'all'" class="runs">
-              across {{ runCount }} {{ runCount === 1 ? 'run' : 'runs' }}
-            </span>
-          </h4>
-          <div
-            v-for="r in encounterRows"
-            :key="r.key"
-            class="row"
-            :class="r.tone"
-            :data-stat="r.key"
-          >
-            <span class="label">{{ r.label }}</span>
-            <span
-              class="bar"
-              role="progressbar"
-              :aria-label="`${r.label} ${r.value} of ${r.max}`"
-              :aria-valuenow="r.value"
-              aria-valuemin="0"
-              :aria-valuemax="r.max"
-            >
-              <span class="fill" :style="{ width: `${pct(r)}%` }" />
-            </span>
-            <span class="value">{{ r.value }}</span>
-          </div>
-        </section>
-
-        <section v-if="blunderRows.length" class="section" data-section="blunders">
-          <h4>Blunders</h4>
-          <div v-for="r in blunderRows" :key="r.key" class="row" :class="r.tone" :data-stat="r.key">
-            <span class="label">{{ r.label }}</span>
-            <span
-              class="bar"
-              role="progressbar"
-              :aria-label="`${r.label} ${r.value} of ${r.max}`"
-              :aria-valuenow="r.value"
-              aria-valuemin="0"
-              :aria-valuemax="r.max"
-            >
-              <span class="fill" :style="{ width: `${pct(r)}%` }" />
-            </span>
-            <span class="value">{{ r.value }}</span>
-          </div>
-        </section>
-
-        <p v-if="alivePercent !== null" class="alive-of-caught">
-          <strong>{{ alivePercent }}%</strong> alive of caught
-        </p>
-      </template>
-
-      <div class="actions">
-        <button type="button" class="close" @click="emit('close')">Close</button>
-      </div>
+  <BaseDialog title="Stats" width="26rem" @close="emit('close')">
+    <!-- This run / all runs -->
+    <div class="scope" role="radiogroup" aria-label="Stats for">
+      <label v-for="s in scopes" :key="s.value" :class="{ checked: scope === s.value }">
+        <input v-model="scope" type="radio" name="scope" :value="s.value" />
+        {{ s.label }}
+      </label>
     </div>
-  </dialog>
+
+    <p v-if="!stats.total" class="empty">No encounters yet.</p>
+
+    <template v-else>
+      <section class="section" data-section="encounters">
+        <h4>
+          <strong>{{ stats.total }}</strong>
+          {{ stats.total === 1 ? 'encounter' : 'encounters' }}
+          <span v-if="scope === 'all'" class="runs">
+            across {{ runCount }} {{ runCount === 1 ? 'run' : 'runs' }}
+          </span>
+        </h4>
+        <div v-for="r in encounterRows" :key="r.key" class="row" :class="r.tone" :data-stat="r.key">
+          <span class="label">{{ r.label }}</span>
+          <span
+            class="bar"
+            role="progressbar"
+            :aria-label="`${r.label} ${r.value} of ${r.max}`"
+            :aria-valuenow="r.value"
+            aria-valuemin="0"
+            :aria-valuemax="r.max"
+          >
+            <span class="fill" :style="{ width: `${pct(r)}%` }" />
+          </span>
+          <span class="value">{{ r.value }}</span>
+        </div>
+      </section>
+
+      <section v-if="blunderRows.length" class="section" data-section="blunders">
+        <h4>Blunders</h4>
+        <div v-for="r in blunderRows" :key="r.key" class="row" :class="r.tone" :data-stat="r.key">
+          <span class="label">{{ r.label }}</span>
+          <span
+            class="bar"
+            role="progressbar"
+            :aria-label="`${r.label} ${r.value} of ${r.max}`"
+            :aria-valuenow="r.value"
+            aria-valuemin="0"
+            :aria-valuemax="r.max"
+          >
+            <span class="fill" :style="{ width: `${pct(r)}%` }" />
+          </span>
+          <span class="value">{{ r.value }}</span>
+        </div>
+      </section>
+
+      <p v-if="alivePercent !== null" class="alive-of-caught">
+        <strong>{{ alivePercent }}%</strong> alive of caught
+      </p>
+    </template>
+  </BaseDialog>
 </template>
 
 <style scoped>
-.dialog {
-  width: min(26rem, calc(100vw - 2rem));
-}
-
-.body {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-  padding: 1.25rem;
-}
-
-h3 {
-  font-size: 1.1rem;
-  font-weight: 600;
-}
-
 /* Segmented toggle: this run / all runs. */
 .scope {
   display: flex;
@@ -294,15 +261,5 @@ h4 {
 .alive-of-caught strong {
   font-size: 1.5rem;
   font-variant-numeric: tabular-nums;
-}
-
-.close {
-  padding: 0.4rem 0.9rem;
-  border: 1px solid var(--color-border);
-  border-radius: 6px;
-  background: var(--color-background-soft);
-  color: var(--color-text);
-  font: inherit;
-  cursor: pointer;
 }
 </style>

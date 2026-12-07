@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { formatSlug, iconUrl } from '@/api/pokeapi'
 import { PARTY_LIMIT, useEncountersStore, type Encounter } from '@/stores/encounters'
 import { useSettingsStore } from '@/stores/settings'
+import BaseButton from '../base/BaseButton.vue'
 import BaseDialog from '../base/BaseDialog.vue'
 
 /**
@@ -100,16 +101,16 @@ function confirm() {
       <span v-if="store.boxMembers.length" class="count" aria-live="polite">
         {{ selected.length }} selected · {{ room }} free {{ room === 1 ? 'slot' : 'slots' }}
       </span>
-      <button type="button" class="cancel" @click="emit('close')">Cancel</button>
-      <button
+      <BaseButton class="cancel" @click="emit('close')">Cancel</BaseButton>
+      <BaseButton
         v-if="store.boxMembers.length"
-        type="button"
-        class="primary confirm"
+        variant="primary"
+        class="confirm"
         :disabled="!selected.length"
         @click="confirm"
       >
         {{ confirmLabel }}
-      </button>
+      </BaseButton>
     </template>
   </BaseDialog>
 </template>

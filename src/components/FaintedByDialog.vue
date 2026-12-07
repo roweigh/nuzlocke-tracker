@@ -2,6 +2,7 @@
 import { formatSlug } from '@/api/pokeapi'
 import type { Encounter } from '@/stores/encounters'
 import { useSettingsStore } from '@/stores/settings'
+import BaseButton from './base/BaseButton.vue'
 import BaseDialog from './base/BaseDialog.vue'
 import PokemonSprite from './PokemonSprite.vue'
 
@@ -54,7 +55,7 @@ function label(i: 0 | 1): string {
     </button>
 
     <template #actions>
-      <button type="button" class="cancel" @click="emit('close')">Cancel</button>
+      <BaseButton class="cancel" @click="emit('close')">Cancel</BaseButton>
     </template>
   </BaseDialog>
 </template>
@@ -71,7 +72,12 @@ function label(i: 0 | 1): string {
   gap: 0.5rem;
 }
 
-button {
+.choice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.6rem 0.5rem;
   border: 1px solid var(--color-border);
   border-radius: 8px;
   background: var(--color-background-soft);
@@ -80,22 +86,14 @@ button {
   cursor: pointer;
 }
 
-button:hover,
-button:focus-visible {
+.choice:hover,
+.choice:focus-visible {
   background: var(--color-background-mute);
 }
 
-button:focus-visible {
+.choice:focus-visible {
   outline: 2px solid hsla(160, 100%, 37%, 1);
   outline-offset: -2px;
-}
-
-.choice {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.25rem;
-  padding: 0.6rem 0.5rem;
 }
 
 .sprite {

@@ -6,6 +6,7 @@ import { TYPES } from '@/data/typeChart'
 import { useEncountersStore } from '@/stores/encounters'
 import { useSettingsStore, type TeamRanking } from '@/stores/settings'
 import { useShareStore } from '@/stores/share'
+import BaseButton from './base/BaseButton.vue'
 import BaseDialog from './base/BaseDialog.vue'
 import TypeChips from './TypeChips.vue'
 
@@ -194,9 +195,14 @@ function useTeam(slugs: string[]) {
           </span>
           <span class="level" title="Total level">Σ Lv {{ team.totalLevel }}</span>
           <span v-if="isCurrent(team.slugs)" class="current">Current party</span>
-          <button v-else-if="!share.guest" type="button" class="use" @click="useTeam(team.slugs)">
+          <BaseButton
+            v-else-if="!share.guest"
+            variant="primary"
+            class="use"
+            @click="useTeam(team.slugs)"
+          >
             Use this team
-          </button>
+          </BaseButton>
         </li>
       </ol>
     </template>
@@ -348,24 +354,6 @@ function useTeam(slugs: string[]) {
   font-size: 0.85rem;
   font-variant-numeric: tabular-nums;
   opacity: 0.8;
-}
-
-.use {
-  padding: 0.35rem 0.8rem;
-  border: 1px solid var(--color-border);
-  border-radius: 6px;
-  background: var(--color-background);
-  color: var(--color-text);
-  font: inherit;
-  font-size: 0.85rem;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.use {
-  border-color: transparent;
-  background: hsla(160, 100%, 30%, 1);
-  color: #fff;
 }
 
 .current {

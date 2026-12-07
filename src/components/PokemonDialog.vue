@@ -11,6 +11,7 @@ import { usePokemonOptions } from '@/composables/usePokemonOptions'
 import { usePokemonTypes } from '@/composables/usePokemonTypes'
 import { NATURES } from '@/data/natures'
 import type { PlayerPokemon } from '@/stores/encounters'
+import BaseButton from './base/BaseButton.vue'
 import BaseDialog from './base/BaseDialog.vue'
 import PokemonCombobox from './PokemonCombobox.vue'
 
@@ -182,8 +183,8 @@ onMounted(() => {
     </form>
 
     <template #actions>
-      <button type="button" @click="emit('close')">Cancel</button>
-      <button type="submit" :form="`${uid}-form`" class="primary">Save</button>
+      <BaseButton @click="emit('close')">Cancel</BaseButton>
+      <BaseButton type="submit" :form="`${uid}-form`" variant="primary">Save</BaseButton>
     </template>
   </BaseDialog>
 </template>
@@ -223,7 +224,12 @@ onMounted(() => {
   align-items: center;
   gap: 0.3rem;
   padding: 0.15rem 0.7rem 0.15rem 0.2rem;
+  border: 1px solid var(--color-border);
   border-radius: 999px;
+  background: var(--color-background-soft);
+  color: var(--color-text);
+  font: inherit;
+  cursor: pointer;
 }
 
 .evolution:hover {
@@ -265,15 +271,5 @@ select {
 
 .pair .level {
   flex: 0 0 5.5rem;
-}
-
-button {
-  padding: 0.4rem 0.9rem;
-  border: 1px solid var(--color-border);
-  border-radius: 6px;
-  background: var(--color-background-soft);
-  color: var(--color-text);
-  font: inherit;
-  cursor: pointer;
 }
 </style>

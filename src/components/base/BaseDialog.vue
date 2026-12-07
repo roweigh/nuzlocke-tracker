@@ -1,7 +1,17 @@
 <script setup lang="ts">
 import { onMounted, ref, useId } from 'vue'
 
-withDefaults(defineProps<{ title: string; width?: string }>(), { width: '28rem' })
+import BaseButton from './BaseButton.vue'
+
+withDefaults(
+  defineProps<{
+    title: string
+    width?: string
+  }>(),
+  {
+    width: '28rem',
+  },
+)
 
 const emit = defineEmits<{ close: [] }>()
 
@@ -15,10 +25,12 @@ onMounted(() => dialog.value?.showModal())
   <dialog ref="dialog" class="dialog" :aria-labelledby="id" @close="emit('close')">
     <div class="flex-col body">
       <h3 :id="id">{{ title }}</h3>
+
       <slot />
+
       <div class="actions">
         <slot name="actions">
-          <button type="button" class="close" @click="emit('close')">Close</button>
+          <BaseButton class="close" @click="emit('close')">Close</BaseButton>
         </slot>
       </div>
     </div>
@@ -52,32 +64,11 @@ h3 {
   font-weight: 600;
 }
 
-/* Button row. The buttons come from the parent, so :deep() is needed to style them. */
+/* Button row. */
 .actions {
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: 0.5rem;
-}
-
-.actions :deep(button) {
-  padding: 0.4rem 0.9rem;
-  border: 1px solid var(--color-border);
-  border-radius: 6px;
-  background: var(--color-background-soft);
-  color: var(--color-text);
-  font: inherit;
-  cursor: pointer;
-}
-
-.actions :deep(.primary) {
-  border-color: transparent;
-  background: var(--color-primary);
-  color: #fff;
-}
-
-.actions :deep(button:disabled) {
-  opacity: 0.45;
-  cursor: not-allowed;
 }
 </style>

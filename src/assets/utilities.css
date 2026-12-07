@@ -9,18 +9,6 @@
   flex-direction: column;
 }
 
-/* Main call-to-action button colours (size and shape come from the component's button rule).
-   `:root` makes it win over a component's scoped `button { … }`. */
-:root .primary {
-  border-color: transparent;
-  background: var(--color-primary);
-  color: #fff;
-}
-.primary:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
 /* Error text. */
 .error {
   color: var(--color-error);

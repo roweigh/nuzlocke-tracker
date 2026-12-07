@@ -15,6 +15,7 @@ import { STARTER_NAME, STARTER_SLUG } from '@/data/progression/starter'
 import { B2W2_LEVEL_CAPS, type LevelCap } from '@/data/progression/b2w2LevelCaps'
 import { TYPE_COLORS } from '@/data/typeColors'
 import AttemptTabs from '@/components/AttemptTabs.vue'
+import BaseButton from '@/components/base/BaseButton.vue'
 import BaseIcon from '@/components/base/BaseIcon.vue'
 import LevelCapRow from '@/components/LevelCapRow.vue'
 import LocationRow from '@/components/LocationRow.vue'
@@ -135,7 +136,7 @@ onMounted(() => {
 
     <p v-if="error" class="error">
       {{ error }}
-      <button @click="load">Retry</button>
+      <BaseButton @click="load">Retry</BaseButton>
     </p>
     <p v-else-if="loading">Loading…</p>
 
@@ -208,9 +209,9 @@ onMounted(() => {
       </div>
       <p v-if="share.guest" class="guest-notice">
         <span>You're viewing this run as a guest. Sign in to edit it.</span>
-        <button type="button" class="sign-in" :disabled="auth.busy" @click="auth.signIn()">
+        <BaseButton class="sign-in" :disabled="auth.busy" @click="auth.signIn()">
           {{ auth.busy ? 'Signing in…' : 'Sign in with Google' }}
-        </button>
+        </BaseButton>
       </p>
       <p v-if="auth.error && share.guest" class="error" role="alert">{{ auth.error }}</p>
       <p v-if="share.conflicts.length" class="conflict-notice" role="alert">

@@ -2,6 +2,7 @@
 import { computed, ref, useId } from 'vue'
 import { useEncountersStore } from '@/stores/encounters'
 import { useSettingsStore } from '@/stores/settings'
+import BaseButton from './base/BaseButton.vue'
 import BaseDialog from './base/BaseDialog.vue'
 
 /** Run settings: soul link on/off, run name and player names. Changes apply on Save. */
@@ -83,10 +84,10 @@ function onSave() {
     </form>
 
     <template #actions>
-      <button type="button" class="cancel" @click="emit('close')">Cancel</button>
-      <button type="submit" :form="`${uid}-form`" class="primary" :disabled="nameMissing">
+      <BaseButton class="cancel" @click="emit('close')">Cancel</BaseButton>
+      <BaseButton type="submit" :form="`${uid}-form`" variant="primary" :disabled="nameMissing">
         Save
-      </button>
+      </BaseButton>
     </template>
   </BaseDialog>
 </template>

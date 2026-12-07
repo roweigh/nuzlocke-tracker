@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, useId, watch } from 'vue'
 import { getPokemonTypes, idFromUrl } from '@/api/pokeapi'
+import BaseButton from './base/BaseButton.vue'
 import BaseDialog from './base/BaseDialog.vue'
 import PokemonCombobox from './PokemonCombobox.vue'
 import { usePokemonOptions } from '@/composables/usePokemonOptions'
@@ -292,8 +293,8 @@ onMounted(() => {
     </form>
 
     <template #actions>
-      <button type="button" @click="emit('close')">Cancel</button>
-      <button type="submit" :form="`${uid}-form`" class="primary">Save</button>
+      <BaseButton @click="emit('close')">Cancel</BaseButton>
+      <BaseButton type="submit" :form="`${uid}-form`" variant="primary">Save</BaseButton>
     </template>
   </BaseDialog>
 </template>

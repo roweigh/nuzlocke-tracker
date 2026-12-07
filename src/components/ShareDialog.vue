@@ -3,6 +3,7 @@ import { onUnmounted, ref } from 'vue'
 import { mdiGoogle } from '@mdi/js'
 import { useAuthStore } from '@/stores/auth'
 import { useShareStore } from '@/stores/share'
+import BaseButton from './base/BaseButton.vue'
 import BaseDialog from './base/BaseDialog.vue'
 import BaseIcon from './base/BaseIcon.vue'
 
@@ -100,9 +101,9 @@ onUnmounted(() => clearTimeout(copiedTimer))
             aria-label="Share link"
             @focus="selectAll"
           />
-          <button type="button" class="copy" @click="copy">
+          <BaseButton class="copy" @click="copy">
             {{ copied ? 'Copied!' : 'Copy' }}
-          </button>
+          </BaseButton>
         </div>
         <p class="status" :class="share.status">
           <span class="dot" aria-hidden="true" />{{
@@ -113,26 +114,25 @@ onUnmounted(() => clearTimeout(copiedTimer))
         </p>
         <p v-if="share.error" class="error" role="alert">{{ share.error }}</p>
       </template>
-      <button
-        type="button"
-        class="primary sign-in"
+      <BaseButton
+        variant="primary"
+        class="sign-in"
         :disabled="auth.busy || !auth.ready"
         @click="auth.signIn()"
       >
         <BaseIcon :icon="mdiGoogle" />
         {{ auth.busy ? 'Signing in…' : 'Sign in with Google' }}
-      </button>
-      <button
+      </BaseButton>
+      <BaseButton
         v-if="share.pendingRunId && !share.shareId"
-        type="button"
         class="view-as-guest"
         @click="viewAsGuest"
       >
         View as guest
-      </button>
-      <button v-if="share.shareId" type="button" class="leave" @click="leave">
+      </BaseButton>
+      <BaseButton v-if="share.shareId" variant="danger" class="leave" @click="leave">
         Leave shared run
-      </button>
+      </BaseButton>
     </template>
 
     <template v-else-if="!share.shareId">
@@ -141,14 +141,14 @@ onUnmounted(() => clearTimeout(copiedTimer))
         and every change shows up live for everyone in the run.
       </p>
       <p v-if="share.error" class="error" role="alert">{{ share.error }}</p>
-      <button
-        type="button"
-        class="primary create"
+      <BaseButton
+        variant="primary"
+        class="create"
         :disabled="share.status === 'connecting'"
         @click="share.start()"
       >
         {{ share.status === 'connecting' ? 'Creating…' : 'Create share link' }}
-      </button>
+      </BaseButton>
     </template>
 
     <template v-else>
@@ -160,9 +160,9 @@ onUnmounted(() => clearTimeout(copiedTimer))
           aria-label="Share link"
           @focus="selectAll"
         />
-        <button type="button" class="primary copy" @click="copy">
+        <BaseButton variant="primary" class="copy" @click="copy">
           {{ copied ? 'Copied!' : 'Copy' }}
-        </button>
+        </BaseButton>
       </div>
       <p class="status" :class="share.status">
         <span class="dot" aria-hidden="true" />{{ STATUS_TEXT[share.status] }}
@@ -176,7 +176,7 @@ onUnmounted(() => clearTimeout(copiedTimer))
           </li>
         </ul>
       </div>
-      <button type="button" class="leave" @click="leave">Leave shared run</button>
+      <BaseButton variant="danger" class="leave" @click="leave">Leave shared run</BaseButton>
     </template>
 
     <p v-if="share.configured && auth.user" class="account">
@@ -240,29 +240,6 @@ onUnmounted(() => clearTimeout(copiedTimer))
   background: hsl(0, 65%, 48%);
 }
 
-button {
-  padding: 0.4rem 0.9rem;
-  border: 1px solid var(--color-border);
-  border-radius: 6px;
-  background: var(--color-background);
-  color: var(--color-text);
-  font: inherit;
-  font-size: 0.9rem;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-button:disabled {
-  opacity: 0.6;
-  cursor: progress;
-}
-
-.sign-in {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
 .sign-in svg {
   width: 1.1rem;
   height: 1.1rem;
@@ -292,7 +269,9 @@ button:disabled {
   padding: 0;
   border: 0;
   background: none;
-  font-size: inherit;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
   text-decoration: underline;
 }
 
@@ -301,10 +280,5 @@ button:disabled {
 .view-as-guest,
 .leave {
   align-self: flex-start;
-}
-
-.leave {
-  border-color: hsl(0, 65%, 48%);
-  color: hsl(0, 65%, 48%);
 }
 </style>

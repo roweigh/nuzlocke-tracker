@@ -4,6 +4,7 @@ import { formatSlug, getSpeciesFlags } from '@/api/pokeapi'
 import { culpritGif, isUnluckyPlayer } from '@/data/jokes'
 import type { Encounter } from '@/stores/encounters'
 import { useSettingsStore } from '@/stores/settings'
+import BaseButton from './base/BaseButton.vue'
 import BaseDialog from './base/BaseDialog.vue'
 
 /**
@@ -18,7 +19,6 @@ const props = defineProps<{
 const emit = defineEmits<{ close: [] }>()
 
 const settings = useSettingsStore()
-const ok = ref<HTMLButtonElement | null>(null)
 
 /** e.g. "Roy's Twin fainted." */
 const heading = computed(() => {
@@ -41,7 +41,6 @@ const gifFailed = ref(false)
 const expectedFile = computed(() => `public/gifs/${gif.value.src.split('/').pop()}`)
 
 onMounted(async () => {
-  ok.value?.focus()
   if (!checking.value) return
   const p = props.encounter.players[props.faintedBy]
   try {
@@ -72,7 +71,7 @@ onMounted(async () => {
     <p v-if="gif.caption" class="caption">{{ gif.caption }}</p>
 
     <template #actions>
-      <button ref="ok" type="button" class="primary" @click="emit('close')">OK</button>
+      <BaseButton autofocus variant="primary" @click="emit('close')">OK</BaseButton>
     </template>
   </BaseDialog>
 </template>

@@ -224,7 +224,7 @@ function confirm() {
 }
 
 .count {
-  margin-right: auto;
+  flex: 1 1 0; /* the text wraps, rather than the buttons */
   font-size: var(--text-xs);
   opacity: 0.7;
   font-variant-numeric: tabular-nums;

@@ -96,7 +96,7 @@ describe('RunStatsDialog', () => {
     const wrapper = mountDialog()
 
     const labels = wrapper.findAll('[role="radiogroup"] label').map((l) => l.text())
-    expect(labels).toEqual(['Run 2', 'All runs'])
+    expect(labels).toEqual(['Current Run', 'All runs'])
 
     // This run (default): just Run 2's one encounter.
     expect(wrapper.get('[data-section="encounters"] h4').text()).toBe('1 encounter')

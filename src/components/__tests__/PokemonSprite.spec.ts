@@ -31,6 +31,13 @@ describe('PokemonSprite', () => {
   })
 })
 
+describe('PokemonSprite menu', () => {
+  it('uses the menu icon', () => {
+    const wrapper = mount(PokemonSprite, { props: { id: 504, menu: true } })
+    expect(wrapper.get('img').attributes('src')).toContain('/icons/504.png')
+  })
+})
+
 describe('PokemonSprite hideMark', () => {
   it('falls back without a mark when the caller shows its own', async () => {
     const wrapper = mount(PokemonSprite, { props: { id: 504, shiny: true, hideMark: true } })

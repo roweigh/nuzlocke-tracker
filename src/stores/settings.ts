@@ -16,7 +16,9 @@ export interface Settings {
   soulLink: boolean
   /** Randomizer run: boss teams and per-location Pokémon don't apply, so they're hidden. */
   randomized: boolean
-  /** Suggest team: highest total level, or closest to the current party (fewest swaps). */
+  /** Offers the (experimental) highest level ranking in Suggested teams. */
+  levelRanking: boolean
+  /** The ranking picked in Suggested teams ('level' only applies with `levelRanking` on). */
   teamRanking: TeamRanking
   runName: string
 }
@@ -25,7 +27,8 @@ const defaults = (): Settings => ({
   playerNames: ['Player 1', 'Player 2'],
   soulLink: true,
   randomized: false,
-  teamRanking: 'level',
+  levelRanking: false,
+  teamRanking: 'closest',
   runName: DEFAULT_RUN_NAME,
 })
 
@@ -51,6 +54,7 @@ export function parseSettings(value: unknown): Settings {
           : d.playerNames,
       soulLink: typeof parsed.soulLink === 'boolean' ? parsed.soulLink : d.soulLink,
       randomized: typeof parsed.randomized === 'boolean' ? parsed.randomized : d.randomized,
+      levelRanking: typeof parsed.levelRanking === 'boolean' ? parsed.levelRanking : d.levelRanking,
       teamRanking:
         parsed.teamRanking === 'level' ||
         parsed.teamRanking === 'closest' ||
@@ -71,11 +75,12 @@ export const useSettingsStore = defineStore('settings', () => {
   const playerNames = ref<[string, string]>(initial.playerNames)
   const soulLink = ref(initial.soulLink)
   const randomized = ref(initial.randomized)
+  const levelRanking = ref(initial.levelRanking)
   const teamRanking = ref<TeamRanking>(initial.teamRanking)
   const runName = ref(initial.runName)
 
   watch(
-    [playerNames, soulLink, randomized, teamRanking, runName],
+    [playerNames, soulLink, randomized, levelRanking, teamRanking, runName],
     () => {
       try {
         writeSaved(
@@ -84,6 +89,7 @@ export const useSettingsStore = defineStore('settings', () => {
             playerNames: playerNames.value,
             soulLink: soulLink.value,
             randomized: randomized.value,
+            levelRanking: levelRanking.value,
             teamRanking: teamRanking.value,
             runName: runName.value,
           }),
@@ -108,6 +114,7 @@ export const useSettingsStore = defineStore('settings', () => {
     playerNames.value = [...next.playerNames]
     soulLink.value = next.soulLink
     randomized.value = next.randomized
+    levelRanking.value = next.levelRanking
     teamRanking.value = next.teamRanking
     runName.value = next.runName
   }
@@ -119,6 +126,7 @@ export const useSettingsStore = defineStore('settings', () => {
     playerNames,
     soulLink,
     randomized,
+    levelRanking,
     teamRanking,
     runName,
     players,

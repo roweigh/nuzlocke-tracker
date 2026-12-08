@@ -4,7 +4,7 @@ import {
   formatSlug,
   getNextEvolutions,
   idFromUrl,
-  spriteUrl,
+  iconUrl,
   type NamedResource,
 } from '@/api/pokeapi'
 import { usePokemonDraft } from '@/composables/usePokemonDraft'
@@ -109,7 +109,7 @@ async function onSave() {
           :title="`Evolve into ${formatSlug(e.name)}`"
           @click="evolve(e)"
         >
-          <img :src="spriteUrl(idFromUrl(e.url), draft.shiny)" alt="" width="32" height="32" />
+          <img :src="iconUrl(idFromUrl(e.url))" alt="" width="40" height="30" />
           <span>{{ formatSlug(e.name) }}</span>
         </button>
       </div>

@@ -80,6 +80,16 @@ describe('RunSettingsDialog', () => {
     expect(useSettingsStore().randomized).toBe(true)
   })
 
+  it('turns the highest level ranking on', async () => {
+    const wrapper = mountDialog()
+    expect(input(wrapper, 'level-ranking').checked).toBe(false)
+
+    await wrapper.get('input[name="level-ranking"]').setValue(true)
+    expect(useSettingsStore().levelRanking).toBe(false) // not until Save
+    await wrapper.get('form').trigger('submit')
+    expect(useSettingsStore().levelRanking).toBe(true)
+  })
+
   it('leaves team ranking to the Suggested teams dialog', () => {
     const wrapper = mountDialog()
     expect(wrapper.find('input[name="team-ranking"]').exists()).toBe(false)

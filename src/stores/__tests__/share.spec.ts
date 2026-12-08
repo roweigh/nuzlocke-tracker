@@ -304,11 +304,13 @@ describe('editing at the same time', () => {
 
     a.on(() => (useSettingsStore().runName = 'Renamed'))
     b.on(() => (useSettingsStore().randomized = true))
+    b.on(() => (useSettingsStore().levelRanking = true))
     await settle()
 
     for (const d of [a, b]) {
       expect(d.settings.runName).toBe('Renamed')
       expect(d.settings.randomized).toBe(true)
+      expect(d.settings.levelRanking).toBe(true)
     }
   })
 

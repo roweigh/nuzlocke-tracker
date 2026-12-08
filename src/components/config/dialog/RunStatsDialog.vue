@@ -1,28 +1,26 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { runStats } from '@/data/runStats'
+
 import { useAttemptsStore } from '@/stores/attempts'
 import { useEncountersStore } from '@/stores/encounters'
 import { useSettingsStore } from '@/stores/settings'
+
 import BaseDialog from '../../base/BaseDialog.vue'
 import BaseToggle from '../../base/BaseToggle.vue'
-
-/**
- * Stats: encounters by status, blunders per player, and % alive of caught. A toggle switches
- * between the selected run and all runs combined (global).
- */
-const emit = defineEmits<{ close: [] }>()
 
 const store = useEncountersStore()
 const attempts = useAttemptsStore()
 const settings = useSettingsStore()
 
+const emit = defineEmits<{ close: [] }>()
+
 type Scope = 'run' | 'all'
 const scope = ref<Scope>('run')
-const scopes = computed<{ value: Scope; label: string }[]>(() => [
-  { value: 'run', label: attempts.active.name },
+const scopes: { value: Scope; label: string }[] = [
+  { value: 'run', label: 'Current Run' },
   { value: 'all', label: 'All runs' },
-])
+]
 
 const runCount = computed(() => attempts.attempts.length)
 
@@ -40,7 +38,6 @@ interface Row {
 
 /** Only stats above 0 get a row. */
 const nonZero = (rows: Row[]) => rows.filter((r) => r.value > 0)
-
 const encounterRows = computed(() => {
   const s = stats.value
   return nonZero([
@@ -76,16 +73,11 @@ const sections = computed(() => [
   ...(blunderRows.value.length ? [{ key: 'blunders', rows: blunderRows.value }] : []),
 ])
 
-const alivePercent = computed(() =>
-  stats.value.aliveOfCaught === null ? null : Math.round(stats.value.aliveOfCaught * 100),
-)
-
 const pct = (r: Row) => (r.max ? (r.value / r.max) * 100 : 0)
 </script>
 
 <template>
   <BaseDialog title="Stats" width="26rem" @close="emit('close')">
-    <!-- This run / all runs -->
     <BaseToggle v-model="scope" name="scope" label="Stats for" :options="scopes" small />
 
     <p v-if="!stats.total" class="empty">No encounters yet.</p>
@@ -99,6 +91,7 @@ const pct = (r: Row) => (r.max ? (r.value / r.max) * 100 : 0)
             across {{ runCount }} {{ runCount === 1 ? 'run' : 'runs' }}
           </span>
         </h4>
+
         <h4 v-else>Blunders</h4>
         <div v-for="r in s.rows" :key="r.key" class="row" :class="r.tone" :data-stat="r.key">
           <span class="label">{{ r.label }}</span>
@@ -115,10 +108,6 @@ const pct = (r: Row) => (r.max ? (r.value / r.max) * 100 : 0)
           <span class="value">{{ r.value }}</span>
         </div>
       </section>
-
-      <p v-if="alivePercent !== null" class="alive-of-caught">
-        <strong>{{ alivePercent }}%</strong> alive of caught
-      </p>
     </template>
   </BaseDialog>
 </template>

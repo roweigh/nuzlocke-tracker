@@ -43,7 +43,7 @@ const mountDialog = async () => {
   return wrapper
 }
 
-/** The dialog's footer buttons, cancel first. */
+/** The dialog's footer buttons, in order. */
 const actions = (wrapper: Awaited<ReturnType<typeof mountDialog>>) =>
   wrapper.findAll('.actions button').map((b) => b.text())
 
@@ -56,7 +56,7 @@ describe('ShareDialog', () => {
     expect(wrapper.get('dialog').element.open).toBe(true)
     expect(wrapper.text()).toContain('Anyone with the link can join after signing in with Google')
     expect(wrapper.get('.account').text()).toContain('Signed in as Roy')
-    expect(actions(wrapper)).toEqual(['Close'])
+    expect(actions(wrapper)).toEqual(['Sign out', 'Close'])
     await wrapper.get('button.create').trigger('click')
     expect(start).toHaveBeenCalledOnce()
   })
@@ -99,6 +99,7 @@ describe('ShareDialog', () => {
     const leave = vi.spyOn(share, 'leave').mockImplementation(() => {})
     const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
     const wrapper = await mountDialog()
+    expect(actions(wrapper)).toEqual(['Leave shared run', 'Sign out', 'Close'])
 
     await wrapper.get('button.leave').trigger('click')
     expect(leave).not.toHaveBeenCalled()
@@ -115,7 +116,7 @@ describe('ShareDialog', () => {
     const wrapper = await mountDialog()
 
     expect(wrapper.find('button.copy').exists()).toBe(true)
-    expect(wrapper.find('button.leave').exists()).toBe(false)
+    expect(actions(wrapper)).toEqual(['Sign out', 'Close'])
   })
 
   it('signs out after confirming, and closes', async () => {

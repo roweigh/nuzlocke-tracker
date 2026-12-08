@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+
 import { useEncountersStore } from '@/stores/encounters'
 import { useSettingsStore } from '@/stores/settings'
+
 import BaseDialog from '../../base/BaseDialog.vue'
 
 const settings = useSettingsStore()
@@ -11,6 +13,7 @@ const emit = defineEmits<{ close: [] }>()
 
 const soulLink = ref(settings.soulLink)
 const randomized = ref(settings.randomized)
+const levelRanking = ref(settings.levelRanking)
 const runName = ref(settings.runName)
 const names = ref<[string, string]>([...settings.playerNames])
 
@@ -35,6 +38,7 @@ function onSave() {
   settings.playerNames = [names.value[0], names.value[1]]
   settings.soulLink = soulLink.value
   settings.randomized = randomized.value
+  settings.levelRanking = levelRanking.value
   if (removeP2) {
     encounters.clearPlayerTwo()
   }
@@ -44,32 +48,16 @@ function onSave() {
 
 <template>
   <BaseDialog
+    :confirm-disabled="nameMissing"
     title="Run settings"
     width="26rem"
-    confirm
     confirm-text="Save"
-    :confirm-disabled="nameMissing"
+    confirm
     @confirm="onSave"
     @close="emit('close')"
   >
-    <label class="switch-row">
-      <span class="switch-text">
-        <span class="label-strong">Soul Link</span>
-        <span class="muted">Two players, linked encounters</span>
-      </span>
-      <input v-model="soulLink" type="checkbox" name="soul-link" class="switch" role="switch" />
-    </label>
-
-    <label class="switch-row">
-      <span class="switch-text">
-        <span class="label-strong">Randomized</span>
-        <span class="muted">Hides boss teams and the Pokémon found at each location</span>
-      </span>
-      <input v-model="randomized" type="checkbox" name="randomized" class="switch" role="switch" />
-    </label>
-
     <label class="field">
-      <span>Run name</span>
+      <span>Run name *</span>
       <input
         v-model="runName"
         class="input"
@@ -91,6 +79,36 @@ function onSave() {
         <input v-model="names[1]" class="input" name="player-1" maxlength="20" autocomplete="off" />
       </label>
     </div>
+
+    <label class="switch-row">
+      <span class="switch-text">
+        <span class="label-strong">Soul Link</span>
+        <span class="muted">Two players, linked encounters</span>
+      </span>
+      <input v-model="soulLink" type="checkbox" name="soul-link" class="switch" role="switch" />
+    </label>
+
+    <label class="switch-row">
+      <span class="switch-text">
+        <span class="label-strong">Randomized</span>
+        <span class="muted">Hides boss teams and the Pokémon found at each location</span>
+      </span>
+      <input v-model="randomized" type="checkbox" name="randomized" class="switch" role="switch" />
+    </label>
+
+    <label class="switch-row">
+      <span class="switch-text">
+        <span class="label-strong">Highest level teams</span>
+        <span class="muted">Adds a highest level ranking to suggested teams (experimental)</span>
+      </span>
+      <input
+        v-model="levelRanking"
+        type="checkbox"
+        name="level-ranking"
+        class="switch"
+        role="switch"
+      />
+    </label>
   </BaseDialog>
 </template>
 

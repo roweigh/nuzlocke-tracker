@@ -53,7 +53,7 @@ onMounted(() => dialog.value?.showModal())
 
       <div class="actions">
         <slot name="actions">
-          <!-- Text before the buttons. -->
+          <!-- Text or extra buttons before the usual ones. -->
           <slot name="footer" />
           <BaseButton class="close" @click="emit('close')">
             {{ closeText ?? (confirm ? 'Cancel' : 'Close') }}
@@ -108,9 +108,10 @@ h3 {
   font-weight: 600;
 }
 
-/* Button row. */
+/* Button row (wraps if it's too wide for a phone). */
 .actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 0.5rem;

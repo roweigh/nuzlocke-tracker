@@ -30,6 +30,7 @@ export function capture({ settings, attempts, encounters, progress }: Stores): S
         playerNames: settings.playerNames,
         soulLink: settings.soulLink,
         randomized: settings.randomized,
+        levelRanking: settings.levelRanking,
         teamRanking: settings.teamRanking,
         runName: settings.runName,
       },

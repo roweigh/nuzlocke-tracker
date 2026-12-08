@@ -13,8 +13,8 @@ import TypeChips from '../../TypeChips.vue'
 
 /**
  * Suggested parties that satisfy the dupe primary-type clause (largest size possible), ranked by
- * highest level, closest to the current party, or defensive coverage. "Use this team" makes it the
- * party and boxes the rest.
+ * closest to the current party, defensive coverage, or (if the run settings allow it) highest level.
+ * "Use this team" makes it the party and boxes the rest.
  */
 const emit = defineEmits<{ close: [] }>()
 
@@ -36,15 +36,22 @@ const RANKINGS = [
   { value: 'coverage', label: 'Defensive coverage', summary: 'defensive coverage' },
 ] as const satisfies readonly { value: TeamRanking; label: string; summary: string }[]
 
-// The choice is saved with the run (guests can switch it, but only for themselves).
-const ranking = ref<TeamRanking>(settings.teamRanking)
-watch(ranking, (value) => {
-  if (!share.guest) settings.teamRanking = value
-})
-watch(
-  () => settings.teamRanking,
-  (value) => (ranking.value = value),
+const rankings = computed(() =>
+  RANKINGS.filter((r) => r.value !== 'level' || settings.levelRanking),
 )
+
+// The choice is saved with the run (guests can switch it, but only for themselves).
+const guestRanking = ref<TeamRanking | null>(null)
+const ranking = computed<TeamRanking>({
+  get() {
+    const picked = (share.guest && guestRanking.value) || settings.teamRanking
+    return picked === 'level' && !settings.levelRanking ? 'closest' : picked
+  },
+  set(value) {
+    if (share.guest) guestRanking.value = value
+    else settings.teamRanking = value
+  },
+})
 const closest = computed(() => ranking.value === 'closest')
 const coverage = computed(() => ranking.value === 'coverage')
 const rankingSummary = computed(() => RANKINGS.find((r) => r.value === ranking.value)!.summary)
@@ -147,7 +154,7 @@ function useTeam(slugs: string[]) {
       v-model="ranking"
       name="team-ranking"
       label="Rank teams by"
-      :options="RANKINGS"
+      :options="rankings"
       small
     />
 

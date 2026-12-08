@@ -117,7 +117,6 @@ describe('PokemonDialog', () => {
     const wrapper = await mountDialog({ species: 'patrat', speciesId: 504, shiny: true })
     const box = wrapper.get('input[name="shiny"]').element as HTMLInputElement
     expect(box.checked).toBe(true)
-    expect(wrapper.getComponent(PokemonCombobox).props('shiny')).toBe(true)
     await submit(wrapper)
     expect(wrapper.emitted('save')?.[0]?.[0]).toMatchObject({ species: 'patrat', shiny: true })
 
@@ -138,7 +137,7 @@ describe('PokemonDialog', () => {
     const evolve = wrapper.get('.evolutions button.evolution')
     expect(evolve.text()).toBe('Liepard')
     expect(evolve.attributes('aria-label')).toBe('Evolve into Liepard')
-    expect(evolve.get('img').attributes('src')).toContain('/shiny/510.png')
+    expect(evolve.get('img').attributes('src')).toContain('/icons/510.png')
 
     await evolve.trigger('click')
     await flushPromises()

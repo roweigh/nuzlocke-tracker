@@ -51,6 +51,12 @@ const save = (
     ],
   } satisfies Encounter)
 
+/** Turns the highest level ranking on (off by default) and picks it. */
+const rankByLevel = () => {
+  useSettingsStore().levelRanking = true
+  useSettingsStore().teamRanking = 'level'
+}
+
 const mountDialog = () => mount(TeamSuggestDialog, { global: { plugins: [pinia] } })
 
 describe('TeamSuggestDialog', () => {
@@ -61,6 +67,7 @@ describe('TeamSuggestDialog', () => {
   })
 
   it('lists valid teams with their count, and applies one', async () => {
+    rankByLevel()
     save('a', ['charmander', 4, 'fire', 20], ['squirtle', 7, 'water', 20], 'party')
     save('b', ['bulbasaur', 1, 'grass', 10], ['caterpie', 10, 'bug', 10])
     save('c', ['vulpix', 37, 'fire', 30], ['geodude', 74, 'rock', 30]) // clashes with a (fire)
@@ -91,8 +98,34 @@ describe('TeamSuggestDialog', () => {
     expect(team.find('button.use').exists()).toBe(false)
   })
 
-  it('ranks by closeness to the party when set to', () => {
-    useSettingsStore().teamRanking = 'closest'
+  it('only offers highest level when the run settings allow it', async () => {
+    save('a', ['charmander', 4, 'fire', 5], ['squirtle', 7, 'water', 5], 'party')
+    const settings = useSettingsStore()
+    settings.teamRanking = 'level' // picked before it was behind a setting
+    const wrapper = mountDialog()
+    const options = () =>
+      wrapper
+        .findAll<HTMLInputElement>('input[name="team-ranking"]')
+        .map((i) => [i.element.value, i.element.checked])
+
+    expect(options()).toEqual([
+      ['closest', true],
+      ['coverage', false],
+    ])
+    expect(wrapper.get('.summary').text()).toContain('ranked by closest to party')
+    expect(settings.teamRanking).toBe('level') // kept for when it's turned on
+
+    settings.levelRanking = true
+    await flushPromises()
+    expect(options()).toEqual([
+      ['level', true],
+      ['closest', false],
+      ['coverage', false],
+    ])
+    expect(wrapper.get('.summary').text()).toContain('ranked by highest level')
+  })
+
+  it('ranks by closeness to the party by default', () => {
     save('a', ['charmander', 4, 'fire', 5], ['squirtle', 7, 'water', 5], 'party')
     save('b', ['bulbasaur', 1, 'grass', 5], ['caterpie', 10, 'bug', 5], 'party')
     save('c', ['vulpix', 37, 'fire', 50], ['geodude', 74, 'rock', 50]) // stronger, clashes with a
@@ -106,6 +139,7 @@ describe('TeamSuggestDialog', () => {
   })
 
   it('switches the ranking from the dialog, and remembers it with the run', async () => {
+    rankByLevel()
     save('a', ['charmander', 4, 'fire', 5], ['squirtle', 7, 'water', 5], 'party')
     save('b', ['bulbasaur', 1, 'grass', 5], ['caterpie', 10, 'bug', 5])
     const wrapper = mountDialog()
@@ -120,6 +154,7 @@ describe('TeamSuggestDialog', () => {
   })
 
   it('starts from the top of the list when the ranking changes', async () => {
+    rankByLevel()
     save('a', ['charmander', 4, 'fire', 5], ['squirtle', 7, 'water', 5])
     const wrapper = mountDialog()
     wrapper.get('.teams').element.scrollTop = 50

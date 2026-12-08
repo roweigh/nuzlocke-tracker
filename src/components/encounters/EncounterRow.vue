@@ -193,7 +193,7 @@ function onSavePokemon(pokemon: PlayerPokemon) {
         <span v-if="encounter && !missed" class="sprites">
           <template v-for="(p, i) in activePlayers" :key="i">
             <span v-if="p" class="mini-sprite"
-              ><PokemonSprite :id="p.speciesId" :shiny="p.shiny" :dead="dead" :size="32"
+              ><PokemonSprite :id="p.speciesId" :dead="dead" menu
             /></span>
             <span v-else class="no-sprite" aria-hidden="true">—</span>
           </template>
@@ -408,13 +408,13 @@ button:focus-visible {
 
 .mini-sprite {
   display: inline-block;
-  width: 32px;
-  height: 32px;
+  width: 40px;
+  height: 30px;
   margin-block: -0.4rem;
 }
 
 .no-sprite {
-  width: 32px;
+  width: 40px;
   text-align: center;
   opacity: 0.5;
 }

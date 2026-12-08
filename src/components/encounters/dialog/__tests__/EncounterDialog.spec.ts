@@ -208,7 +208,6 @@ describe('EncounterDialog', () => {
     await pickSpecies(wrapper, 0, 'Patrat')
     await pickSpecies(wrapper, 1, 'Purrloin')
     await wrapper.get('input[name="shiny-0"]').setValue(true)
-    expect(wrapper.findAllComponents(PokemonCombobox)[0]!.props('shiny')).toBe(true)
     await submit(wrapper)
 
     const saved = wrapper.emitted('save')![0]![0] as Encounter

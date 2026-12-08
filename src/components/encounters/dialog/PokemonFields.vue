@@ -32,7 +32,6 @@ const uid = useId()
       :suggested="suggested"
       :all="all"
       :loading="loading"
-      :shiny="draft.shiny"
     />
   </div>
 

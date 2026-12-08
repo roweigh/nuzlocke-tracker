@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { mdiAlert, mdiShimmer } from '@mdi/js'
-import { spriteUrl } from '@/api/pokeapi'
+import { iconUrl, spriteUrl } from '@/api/pokeapi'
 import BaseIcon from './base/BaseIcon.vue'
 import BaseTooltip from './base/BaseTooltip.vue'
 import TypeChips from './TypeChips.vue'
@@ -19,6 +19,8 @@ export interface Clash {
 const props = defineProps<{
   id: number
   shiny?: boolean
+  /** The small menu icon (40×30) instead. There are no shiny ones: leave `shiny` off. */
+  menu?: boolean
   /** Intrinsic size hint for the img (layout comes from the container). */
   size?: number
   /** Don't show the fallback shiny mark (the caller shows its own shiny indicator). */
@@ -41,7 +43,9 @@ watch(
 
 const clashTypes = computed(() => (props.clash ? [{ name: props.clash.type, id: 0 }] : []))
 
-const src = computed(() => spriteUrl(props.id, props.shiny && !shinyMissing.value))
+const src = computed(() =>
+  props.menu ? iconUrl(props.id) : spriteUrl(props.id, props.shiny && !shinyMissing.value),
+)
 
 function onError() {
   if (props.shiny && !shinyMissing.value) shinyMissing.value = true
@@ -50,7 +54,13 @@ function onError() {
 
 <template>
   <span class="pokemon-sprite" :class="{ dead }">
-    <img :src="src" alt="" :width="size ?? 96" :height="size ?? 96" @error="onError" />
+    <img
+      :src="src"
+      alt=""
+      :width="menu ? 40 : (size ?? 96)"
+      :height="menu ? 30 : (size ?? 96)"
+      @error="onError"
+    />
     <span
       v-if="shiny && shinyMissing && !hideMark"
       class="badge shiny-mark"

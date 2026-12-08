@@ -105,15 +105,14 @@ onUnmounted(() => clearTimeout(copiedTimer))
           </li>
         </ul>
       </div>
+    </template>
+
+    <template v-if="share.configured" #footer>
       <BaseButton v-if="share.canLeave" variant="danger" class="leave" @click="leave">
         Leave shared run
       </BaseButton>
+      <BaseButton v-if="auth.user" class="sign-out" @click="signOut">Sign out</BaseButton>
     </template>
-
-    <p v-if="share.configured && auth.user" class="account">
-      Signed in as <strong>{{ auth.user.name }}</strong> ·
-      <button type="button" class="sign-out" @click="signOut">Sign out</button>
-    </p>
   </BaseDialog>
 </template>
 
@@ -180,18 +179,7 @@ onUnmounted(() => clearTimeout(copiedTimer))
   opacity: 0.85;
 }
 
-.sign-out {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-  text-decoration: underline;
-}
-
-.create,
-.leave {
+.create {
   align-self: flex-start;
 }
 </style>

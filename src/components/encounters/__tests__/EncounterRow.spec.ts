@@ -710,7 +710,7 @@ describe('EncounterRow with an encounter', () => {
     expect(wrapper.findAll('.panel button').some((b) => b.text() === 'Edit')).toBe(false)
   })
 
-  it('uses the shiny sprite for a shiny Pokémon', () => {
+  it('uses the shiny sprite in the panel, and plain menu icons in the header', () => {
     useEncountersStore().save('unova-route-19', {
       status: 'caught',
       players: [
@@ -722,9 +722,10 @@ describe('EncounterRow with an encounter', () => {
 
     const srcs = (sel: string) => wrapper.findAll(sel).map((i) => i.attributes('src'))
     expect(srcs('.header .sprites img')).toEqual([
-      expect.stringContaining('/pokemon/shiny/504.png'),
-      expect.not.stringContaining('/shiny/'),
+      expect.stringContaining('/icons/504.png'),
+      expect.stringContaining('/icons/509.png'),
     ])
+    expect(wrapper.find('.header .shiny-mark').exists()).toBe(false)
     expect(srcs('.panel .mon-sprite img')[0]).toContain('/pokemon/shiny/504.png')
 
     // Yellow four-point star on the shiny panel sprite only.

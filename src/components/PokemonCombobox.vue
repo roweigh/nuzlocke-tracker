@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useId, watch } from 'vue'
-import { spriteUrl } from '@/api/pokeapi'
+import { iconUrl } from '@/api/pokeapi'
 import PokemonSprite from './PokemonSprite.vue'
 import { useFixedPopup } from '@/composables/useFixedPopup'
 
@@ -22,8 +22,6 @@ const props = defineProps<{
   inputId?: string
   /** `name` attribute for the text input (default `species`). */
   name?: string
-  /** Preview the selected Pokémon's shiny sprite. */
-  shiny?: boolean
 }>()
 
 /** Selected species slug, or null when nothing valid is picked. */
@@ -192,7 +190,7 @@ defineExpose({ focus: () => input.value?.focus() })
       @keydown.esc="onEscape"
     />
     <span v-if="selected" class="selected-sprite">
-      <PokemonSprite :id="selected.id" :shiny="shiny" :size="32" />
+      <PokemonSprite :id="selected.id" menu />
     </span>
 
     <ul
@@ -232,7 +230,7 @@ defineExpose({ focus: () => input.value?.focus() })
               @mousedown.prevent="pick(o)"
               @mousemove="activeIndex = flat.indexOf(o)"
             >
-              <img :src="spriteUrl(o.id)" alt="" width="32" height="32" loading="lazy" />
+              <img :src="iconUrl(o.id)" alt="" width="40" height="30" loading="lazy" />
               <span class="num">#{{ String(o.id).padStart(3, '0') }}</span>
               <span class="label">{{ o.label }}</span>
             </li>
@@ -260,15 +258,15 @@ input {
 
 /* The selected Pokémon's sprite sits at the start of the input. */
 .combobox:has(.selected-sprite) input {
-  padding-left: 2.6rem;
+  padding-left: 3.1rem;
 }
 
 .selected-sprite {
   position: absolute;
   left: 0.3rem;
   top: 50%;
-  width: 32px;
-  height: 32px;
+  width: 40px;
+  height: 30px;
   transform: translateY(-50%);
   pointer-events: none;
 }

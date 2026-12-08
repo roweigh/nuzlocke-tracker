@@ -104,12 +104,12 @@ describe('EncounterDialog', () => {
     }
   })
 
-  it('lays out nickname, then a column per player, then status', async () => {
+  it('lays out a column per player, then status', async () => {
     const wrapper = await mountDialog()
     const html = wrapper.html()
 
-    const order = ['name="nickname"', 'data-player="0"', 'data-player="1"', 'name="status"'].map(
-      (s) => html.indexOf(s),
+    const order = ['data-player="0"', 'data-player="1"', 'name="status"'].map((s) =>
+      html.indexOf(s),
     )
     expect(order.every((pos) => pos >= 0)).toBe(true)
     expect([...order].sort((a, b) => a - b)).toEqual(order)
@@ -118,6 +118,7 @@ describe('EncounterDialog', () => {
     expect(wrapper.get('[data-player="1"] legend').text()).toBe('Sam')
     for (const i of [0, 1]) {
       const column = wrapper.get(`[data-player="${i}"]`)
+      expect(column.find(`input[name="nickname-${i}"]`).exists()).toBe(true)
       expect(column.find(`input[name="species-${i}"]`).exists()).toBe(true)
       expect(column.find(`input[name="level-${i}"]`).exists()).toBe(true)
       expect(column.find(`select[name="nature-${i}"]`).exists()).toBe(true)
@@ -164,9 +165,20 @@ describe('EncounterDialog', () => {
     expect(wrapper.emitted('save')).toBeUndefined()
   })
 
+  it('keeps both nicknames the same, whichever is typed in', async () => {
+    const wrapper = await mountDialog()
+    const values = () =>
+      wrapper.findAll<HTMLInputElement>('input[name^="nickname"]').map((i) => i.element.value)
+
+    await wrapper.get('input[name="nickname-0"]').setValue('Twin')
+    expect(values()).toEqual(['Twin', 'Twin'])
+    await wrapper.get('input[name="nickname-1"]').setValue('Pair')
+    expect(values()).toEqual(['Pair', 'Pair'])
+  })
+
   it('emits the soul-link pair on save', async () => {
     const wrapper = await mountDialog()
-    await wrapper.get('input[name="nickname"]').setValue('  Twin ')
+    await wrapper.get('input[name="nickname-1"]').setValue('  Twin ')
     await pickSpecies(wrapper, 0, 'Mr Mime')
     await wrapper.get('input[name="level-0"]').setValue(7)
     await wrapper.get('select[name="nature-0"]').setValue('Timid')
@@ -241,7 +253,7 @@ describe('EncounterDialog', () => {
     })
 
     expect(wrapper.text()).toContain('Edit encounter')
-    expect((wrapper.get('input[name="nickname"]').element as HTMLInputElement).value).toBe('Twin')
+    expect((wrapper.get('input[name="nickname-0"]').element as HTMLInputElement).value).toBe('Twin')
     expect((wrapper.get('input[name="species-0"]').element as HTMLInputElement).value).toBe(
       'Patrat',
     )
@@ -357,12 +369,13 @@ describe('EncounterDialog', () => {
       useSettingsStore().soulLink = false
     })
 
-    it('has a single player column and no "shared" nickname', async () => {
+    it('has a single player column and nickname', async () => {
       const wrapper = await mountDialog()
       expect(wrapper.findAll('fieldset.side').map((f) => f.attributes('data-player'))).toEqual([
         '0',
       ])
       expect(wrapper.find('input[name="species-1"]').exists()).toBe(false)
+      expect(wrapper.findAll('input[name^="nickname"]')).toHaveLength(1)
       expect(wrapper.text()).not.toContain('(shared)')
     })
 

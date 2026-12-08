@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { nextTick, ref } from 'vue'
 import { mdiSkull, mdiStarFourPoints } from '@mdi/js'
 import { formatSlug } from '@/api/pokeapi'
 import { usePokemonTypes } from '@/composables/usePokemonTypes'
@@ -10,6 +11,8 @@ import TypeChips from '../TypeChips.vue'
 /** One side of the expanded location row: a big sprite (click to edit) and its details. */
 const props = defineProps<{
   pokemon: PlayerPokemon | null
+  /** The pair's nickname (click to edit). */
+  nickname?: string
   /** Display name of the player this side belongs to. */
   player: string
   side: 0 | 1
@@ -17,13 +20,33 @@ const props = defineProps<{
   dead?: boolean
   /** Soul link: this is the one that actually fainted (skull badge). */
   culprit?: boolean
-  /** Viewing only (a guest): the sprite isn't an edit button. */
+  /** Viewing only (a guest): the sprite and nickname can't be edited. */
   readonly?: boolean
 }>()
 
-defineEmits<{ edit: [] }>()
+const emit = defineEmits<{ edit: []; rename: [nickname: string | undefined] }>()
 
 const { types, loading } = usePokemonTypes(() => props.pokemon?.speciesId)
+
+// --- Inline nickname editing --------------------------------------------------------------------
+const editing = ref(false)
+const draft = ref('')
+const input = ref<HTMLInputElement | null>(null)
+
+async function startRename() {
+  draft.value = props.nickname ?? ''
+  editing.value = true
+  await nextTick()
+  input.value?.focus()
+  input.value?.select()
+}
+
+function commitRename() {
+  if (!editing.value) return // already committed/cancelled (blur after Enter/Escape)
+  editing.value = false
+  const nickname = draft.value.trim() || undefined
+  if (nickname !== props.nickname) emit('rename', nickname)
+}
 </script>
 
 <template>
@@ -34,7 +57,7 @@ const { types, loading } = usePokemonTypes(() => props.pokemon?.speciesId)
     :class="[`side-${side}`, { readonly }]"
     :aria-label="readonly ? undefined : `Edit ${player}'s Pokémon`"
     :title="readonly ? undefined : 'Edit Pokémon'"
-    @click="readonly || $emit('edit')"
+    @click="readonly || emit('edit')"
   >
     <PokemonSprite
       v-if="pokemon"
@@ -59,6 +82,33 @@ const { types, loading } = usePokemonTypes(() => props.pokemon?.speciesId)
   </component>
 
   <div class="mon-info" :class="`side-${side}`" :data-player="side">
+    <template v-if="pokemon">
+      <input
+        v-if="editing"
+        ref="input"
+        v-model="draft"
+        class="nickname-input"
+        name="nickname"
+        maxlength="12"
+        autocomplete="off"
+        aria-label="Nickname"
+        @keydown.enter.prevent.stop="commitRename"
+        @keydown.esc.prevent.stop="editing = false"
+        @blur="commitRename"
+      />
+      <component
+        :is="readonly ? 'span' : 'button'"
+        v-else
+        :type="readonly ? undefined : 'button'"
+        class="nickname"
+        :class="{ readonly, placeholder: !nickname }"
+        :title="readonly ? undefined : 'Click to edit nickname'"
+        :aria-label="readonly ? undefined : `Edit nickname: ${nickname ?? 'none'}`"
+        @click="readonly || startRename()"
+      >
+        {{ nickname || 'No nickname' }}
+      </component>
+    </template>
     <span class="species" :class="{ placeholder: !pokemon }">
       {{ pokemon ? formatSlug(pokemon.species) : 'No Pokémon' }}
     </span>
@@ -173,6 +223,50 @@ const { types, loading } = usePokemonTypes(() => props.pokemon?.speciesId)
   text-align: right;
 }
 
+/* Inline-editable nickname: plain text until clicked. */
+.nickname {
+  max-width: 100%;
+  overflow: hidden;
+  padding: 0.15rem 0;
+  border: 0;
+  border-bottom: 1px dotted transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-lg);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: text;
+}
+
+.nickname.readonly {
+  cursor: default;
+}
+
+.nickname:not(.readonly):hover,
+.nickname:focus-visible {
+  border-bottom-color: currentColor;
+}
+
+.nickname-input {
+  width: 10rem;
+  max-width: 100%;
+  padding: 0.15rem 0.4rem;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-background);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+.mon-info.side-1 .nickname-input {
+  text-align: right;
+}
+
 .species {
   font-weight: 600;
 }
@@ -199,6 +293,10 @@ span.mon-types {
 }
 
 @media (max-width: 560px) {
+  .mon-sprite.side-1 {
+    justify-self: end;
+  }
+
   .mon-sprite {
     width: 96px;
     height: 96px;

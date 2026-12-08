@@ -53,13 +53,14 @@ beforeEach(() => {
   )
 })
 
-async function mountDialog(initial: PlayerPokemon | null = null) {
+async function mountDialog(initial: PlayerPokemon | null = null, nickname?: string) {
   const wrapper = mount(PokemonDialog, {
     props: {
       locationSlug: 'unova-route-19',
       locationName: 'Route 19',
       player: 'Sam',
       initial,
+      nickname,
     },
     global: { plugins: [pinia] },
   })
@@ -113,6 +114,24 @@ describe('PokemonDialog', () => {
     expect(wrapper.find('.evolutions').exists()).toBe(false)
   })
 
+  it("edits the pair's nickname, following a rename by the other player", async () => {
+    const wrapper = await mountDialog({ species: 'patrat', speciesId: 504 }, 'Twin')
+    const input = wrapper.get<HTMLInputElement>('input[name="nickname"]')
+    expect(input.element.value).toBe('Twin')
+
+    await wrapper.setProps({ nickname: 'Pair' })
+    expect(input.element.value).toBe('Pair')
+    await submit(wrapper)
+    expect(wrapper.emitted('save')?.[0]?.[1]).toBe('Pair')
+
+    await input.setValue('  Pat ')
+    await submit(wrapper)
+    expect(wrapper.emitted('save')?.[1]?.[1]).toBe('Pat')
+    await input.setValue(' ')
+    await submit(wrapper)
+    expect(wrapper.emitted('save')?.[2]?.[1]).toBeUndefined()
+  })
+
   it('prefills and saves the shiny flag', async () => {
     const wrapper = await mountDialog({ species: 'patrat', speciesId: 504, shiny: true })
     const box = wrapper.get('input[name="shiny"]').element as HTMLInputElement
@@ -151,6 +170,7 @@ describe('PokemonDialog', () => {
         primaryType: 'dark',
         shiny: true,
       },
+      undefined, // no nickname
     ])
     expect(getNextEvolutions).toHaveBeenCalledWith(509)
   })
@@ -176,6 +196,7 @@ describe('PokemonDialog', () => {
 
     expect(wrapper.emitted('save')?.[0]).toEqual([
       { species: 'purrloin', speciesId: 509, level: 12, nature: 'Jolly', primaryType: 'dark' },
+      undefined,
     ])
   })
 

@@ -47,6 +47,7 @@ const {
 } = usePokemonOptions(() => props.locationSlug)
 
 // Form state
+/** One nickname for the pair: both players' fields edit it. */
 const nickname = ref(props.initial?.nickname ?? '')
 const sides = [
   usePokemonDraft(() => props.initial?.players[0], speciesByName),
@@ -135,19 +136,13 @@ async function onSave() {
     @confirm="onSave"
     @close="emit('close')"
   >
-    <label class="field">
-      <span class="label-strong"
-        >Nickname <span v-if="settings.soulLink" class="muted">(shared)</span></span
-      >
-      <input v-model="nickname" class="input" name="nickname" maxlength="12" autocomplete="off" />
-    </label>
-
     <div class="columns">
       <fieldset v-for="i in settings.players" :key="i" class="side" :data-player="i">
         <legend>{{ settings.displayName(i) }}</legend>
 
         <PokemonFields
           v-model="sides[i].draft"
+          v-model:nickname="nickname"
           :suffix="`-${i}`"
           :suggested="suggestions"
           :all="allOptions"
@@ -188,10 +183,6 @@ legend {
   margin-bottom: 0.4rem;
 }
 
-.label-strong {
-  font-weight: 600;
-}
-
 /* One column per player (two for a soul link); stack on narrow screens. */
 .columns {
   display: grid;
@@ -209,9 +200,5 @@ legend {
 .side legend {
   padding: 0 0.35rem;
   margin-bottom: 0;
-}
-
-.label-strong .muted {
-  font-weight: 400;
 }
 </style>

@@ -71,6 +71,7 @@ onMounted(() => {
         <span>You're viewing this run as a guest. Sign in to edit it.</span>
         <BaseButton class="sign-in" @click="shareOpen = true">Sign in with Google</BaseButton>
       </p>
+
       <p v-if="share.conflicts.length" class="conflict-notice" role="alert">
         <span>
           <strong>Not saved:</strong> someone else changed {{ share.conflicts.join(', ') }} at the

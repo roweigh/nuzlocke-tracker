@@ -61,7 +61,7 @@ describe('ShareDialog', () => {
     expect(start).toHaveBeenCalledOnce()
   })
 
-  it('shows the link with a copy button and the live status', async () => {
+  it('shows the link with a copy button', async () => {
     const share = useShareStore()
     share.shareId = 'A'.repeat(20)
     share.status = 'live'
@@ -71,13 +71,28 @@ describe('ShareDialog', () => {
 
     const link = wrapper.get<HTMLInputElement>('input.link').element.value
     expect(link).toBe(`${window.location.origin}/?run=${'A'.repeat(20)}`)
-    expect(wrapper.get('.status').text()).toContain('Live')
 
     await wrapper.get('button.copy').trigger('click')
     await flushPromises()
     expect(writeText).toHaveBeenCalledWith(link)
     expect(wrapper.get('button.copy').text()).toBe('Copied!')
     vi.unstubAllGlobals()
+  })
+
+  it('only shows the status when there is a problem', async () => {
+    const share = useShareStore()
+    share.shareId = 'A'.repeat(20)
+    share.status = 'live'
+    const wrapper = await mountDialog()
+    expect(wrapper.find('.status').exists()).toBe(false)
+
+    share.status = 'offline'
+    await flushPromises()
+    expect(wrapper.get('.status').text()).toContain('Offline: unsaved changes will be sent')
+
+    share.status = 'error'
+    await flushPromises()
+    expect(wrapper.get('.status').text()).toBe('Not connected')
   })
 
   it("lists the run's members", async () => {

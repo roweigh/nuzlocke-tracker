@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onUnmounted, ref } from 'vue'
+import { computed, onUnmounted, ref } from 'vue'
 
 import { useAuthStore } from '@/stores/auth'
 import { useShareStore } from '@/stores/share'
@@ -46,13 +46,12 @@ function leave() {
   if (window.confirm(message)) share.leave()
 }
 
-const STATUS_TEXT = {
-  off: '',
-  connecting: 'Connecting…',
-  live: 'Live: changes sync to everyone with the link',
-  offline: 'Offline: unsaved changes will be sent when the connection is back',
-  error: 'Not connected',
-} as const
+/** Only problems are worth showing. */
+const problem = computed(() => {
+  if (share.status === 'error') return 'Not connected'
+  if (share.status !== 'offline') return null
+  return 'Offline: unsaved changes will be sent when the connection is back'
+})
 
 onUnmounted(() => clearTimeout(copiedTimer))
 </script>
@@ -93,9 +92,7 @@ onUnmounted(() => clearTimeout(copiedTimer))
           {{ copied ? 'Copied!' : 'Copy' }}
         </BaseButton>
       </div>
-      <p class="status" :class="share.status">
-        <span class="dot" aria-hidden="true" />{{ STATUS_TEXT[share.status] }}
-      </p>
+      <p v-if="problem" class="status"><span class="dot" aria-hidden="true" />{{ problem }}</p>
       <p v-if="share.error" class="error" role="alert">{{ share.error }}</p>
       <div v-if="share.members.length" class="members">
         <h4>Members</h4>
@@ -143,20 +140,7 @@ onUnmounted(() => clearTimeout(copiedTimer))
   width: 0.55rem;
   height: 0.55rem;
   border-radius: 50%;
-  background: hsl(0, 0%, 55%);
-}
-
-.status.live .dot {
-  background: hsl(145, 63%, 42%);
-}
-
-.status.connecting .dot {
-  background: hsl(38, 95%, 50%);
-}
-
-.status.error .dot,
-.status.offline .dot {
-  background: hsl(0, 65%, 48%);
+  background: var(--color-error);
 }
 
 .members h4 {

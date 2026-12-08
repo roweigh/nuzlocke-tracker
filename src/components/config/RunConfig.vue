@@ -45,24 +45,12 @@ watch(
   },
 )
 
-const pillTitle = computed(() => {
-  if (share.error) return share.error
-  return share.guest ? 'Viewing as a guest: sign in to edit' : 'Shared run: click for the link'
-})
-
-/** The shared-run pill: Live, Saving…, Offline · N unsaved, … */
-const pillText = computed(() => {
-  if (share.guest && share.status === 'live') return 'Guest · view only'
-  switch (share.status) {
-    case 'live':
-      return share.unsaved ? 'Saving…' : 'Live'
-    case 'connecting':
-      return 'Connecting…'
-    case 'offline':
-      return share.unsaved ? `Offline · ${share.unsaved} unsaved` : 'Offline'
-    default:
-      return 'Not connected'
-  }
+/** Why edits to a shared run aren't being saved (null while syncing works). */
+const syncProblem = computed(() => {
+  if (!share.shareId) return null
+  if (share.status === 'error') return 'Not connected'
+  if (share.status !== 'offline') return null
+  return share.unsaved ? `Offline · ${share.unsaved} unsaved` : 'Offline'
 })
 
 /** The next boss; their type specialty is left out of randomized runs (it doesn't hold). */
@@ -92,17 +80,14 @@ const nextCapTitle = computed(() => {
     </button>
     <span v-else class="next-cap done" aria-live="polite">All caps cleared</span>
     <button
-      v-if="share.shareId"
+      v-if="syncProblem"
       type="button"
-      class="live-pill"
-      :class="[
-        share.status,
-        { saving: share.status === 'live' && share.unsaved, guest: share.guest },
-      ]"
-      :title="pillTitle"
+      class="sync-problem"
+      :title="share.error ?? undefined"
       @click="shareOpen = true"
     >
-      <span class="dot" aria-hidden="true" />{{ pillText }}
+      <span class="dot" aria-hidden="true" />
+      <span role="status">{{ syncProblem }}</span>
     </button>
     <span class="title-actions">
       <BaseIconButton
@@ -206,14 +191,13 @@ button.next-cap:hover {
   display: none;
 }
 
-/* Shared run status: green when live, amber while connecting, red when offline, grey for guests. */
-.live-pill {
-  --live: hsl(145, 63%, 42%);
+/* Shared run that isn't saving: click for details. */
+.sync-problem {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
   padding: 0.15rem 0.6rem;
-  border: 1px solid var(--live);
+  border: 1px solid var(--color-error);
   border-radius: 999px;
   background: transparent;
   color: var(--color-text);
@@ -223,24 +207,10 @@ button.next-cap:hover {
   cursor: pointer;
 }
 
-.live-pill.connecting,
-.live-pill.saving {
-  --live: hsl(38, 95%, 50%);
-}
-
-.live-pill.error,
-.live-pill.offline {
-  --live: hsl(0, 65%, 48%);
-}
-
-.live-pill.guest {
-  --live: hsl(0, 0%, 55%);
-}
-
-.live-pill .dot {
+.sync-problem .dot {
   width: 0.55rem;
   height: 0.55rem;
   border-radius: 50%;
-  background: var(--live);
+  background: var(--color-error);
 }
 </style>

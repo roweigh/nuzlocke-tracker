@@ -14,8 +14,8 @@ import BaseDialog from '../../base/BaseDialog.vue'
 import PokemonFields from './PokemonFields.vue'
 
 /**
- * Overlay for editing one player's Pokémon in a soul-link pair (species, level, nature, shiny),
- * with a shortcut to evolve it.
+ * Overlay for editing one player's Pokémon in a soul-link pair (nickname, species, level, nature,
+ * shiny), with a shortcut to evolve it.
  */
 const props = defineProps<{
   locationSlug: string
@@ -23,10 +23,12 @@ const props = defineProps<{
   /** Display name of the player whose Pokémon this is. */
   player: string
   initial: PlayerPokemon | null
+  /** The pair's nickname. */
+  nickname?: string
 }>()
 
 const emit = defineEmits<{
-  save: [pokemon: PlayerPokemon]
+  save: [pokemon: PlayerPokemon, nickname: string | undefined]
   close: []
 }>()
 
@@ -36,6 +38,14 @@ const { speciesByName, suggestions, allOptions, loading, speciesError, suggestio
 const form = usePokemonDraft(() => props.initial, speciesByName)
 const { draft, speciesId } = form
 const formError = ref<string | null>(null)
+
+// Follows a rename by the other player, so saving doesn't undo it.
+const nicknameDraft = ref('')
+watch(
+  () => props.nickname,
+  (name) => (nicknameDraft.value = name ?? ''),
+  { immediate: true },
+)
 
 // --- Next evolution(s) of the picked species ----------------------------------------------------
 const evolutions = ref<NamedResource[]>([])
@@ -76,7 +86,7 @@ async function onSave() {
   }
   await form.typeSettled()
   const pokemon = form.toPokemon()
-  if (pokemon) emit('save', pokemon)
+  if (pokemon) emit('save', pokemon, nicknameDraft.value.trim() || undefined)
 }
 </script>
 
@@ -90,6 +100,7 @@ async function onSave() {
   >
     <PokemonFields
       v-model="form.draft"
+      v-model:nickname="nicknameDraft"
       :suggested="suggestions"
       :all="allOptions"
       :loading="loading"

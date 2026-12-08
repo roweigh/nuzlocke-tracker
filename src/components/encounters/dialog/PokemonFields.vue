@@ -2,9 +2,10 @@
 import { useId } from 'vue'
 import type { PokemonDraft } from '@/composables/usePokemonDraft'
 import { NATURES } from '@/data/natures'
+import { useSettingsStore } from '@/stores/settings'
 import PokemonCombobox, { type PokemonOption } from '../../PokemonCombobox.vue'
 
-/** The fields for one player's Pokémon: species, level, nature and shiny. */
+/** The fields for one player's Pokémon: nickname, species, level, nature and shiny. */
 withDefaults(
   defineProps<{
     /** Species found at the location, offered first. */
@@ -18,11 +19,26 @@ withDefaults(
 )
 
 const draft = defineModel<PokemonDraft>({ required: true })
+/** The pair's nickname: in a soul link both players' Pokémon have the same one. */
+const nickname = defineModel<string>('nickname', { required: true })
+
+const settings = useSettingsStore()
 
 const uid = useId()
 </script>
 
 <template>
+  <label class="field">
+    <span>Nickname <span v-if="settings.soulLink" class="muted">(shared)</span></span>
+    <input
+      v-model="nickname"
+      class="input"
+      :name="`nickname${suffix}`"
+      maxlength="12"
+      autocomplete="off"
+    />
+  </label>
+
   <div class="field">
     <label :for="`${uid}-species`">Pokémon</label>
     <PokemonCombobox

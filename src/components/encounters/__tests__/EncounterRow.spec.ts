@@ -463,8 +463,7 @@ describe('EncounterRow without soul link', () => {
     expect(wrapper.get('.pair-layout').classes()).toContain('solo')
     expect(wrapper.findAll('button.mon-sprite')).toHaveLength(1)
     expect(wrapper.find('[data-player="1"]').exists()).toBe(false)
-    // Nickname falls back to just the one species.
-    expect(wrapper.get('button.nickname').text()).toBe('Patrat')
+    expect(wrapper.findAll('button.nickname').map((n) => n.text())).toEqual(['No nickname'])
 
     const party = wrapper.get('.qa.party')
     expect(party.attributes('disabled')).toBeUndefined()
@@ -496,7 +495,7 @@ describe('EncounterRow with an encounter', () => {
     expect(header.get('button.toggle').attributes('aria-expanded')).toBe('true')
     expect(wrapper.find('button.add').exists()).toBe(false)
 
-    // Mirrored layout: [P1 sprite][P1 info] [nickname] [P2 info][P2 sprite]
+    // Mirrored layout: [P1 sprite][P1 info] [P2 info][P2 sprite]
     const panel = wrapper.get('.panel .pair-layout')
     const sprites = panel.findAll('button.mon-sprite')
     expect(sprites).toHaveLength(2)
@@ -506,10 +505,11 @@ describe('EncounterRow with an encounter', () => {
     ])
     expect(panel.findAll('.mon-sprite img')).toHaveLength(2)
 
-    // Species, Type, Level, Nature stacked, with placeholders when not given.
+    // Nickname, Species, Type, Level, Nature stacked, with placeholders when not given.
     const lines = (i: 0 | 1) => panel.get(`[data-player="${i}"]`).element.children
     const p1 = panel.get('[data-player="0"]')
     expect([...lines(0)].map((el) => el.className.split(' ')[0])).toEqual([
+      'nickname',
       'species',
       'types',
       'level',
@@ -528,12 +528,12 @@ describe('EncounterRow with an encounter', () => {
     expect(p2.get('.level').classes()).toContain('placeholder')
     expect(p2.get('.nature').text()).toBe('Timid')
 
-    // Above the info: just the nickname, no label (and no player names).
-    expect(panel.get('.shared').text()).toBe('Pat')
+    // Each side has the pair's nickname, with no label (and no player names).
+    expect(panel.findAll('.nickname').map((n) => n.text())).toEqual(['Pat', 'Pat'])
     expect(panel.text()).not.toContain('Roy')
   })
 
-  it('falls back to species names, with a placeholder for a blank side', () => {
+  it('has placeholders for a missing nickname and a blank side', () => {
     useEncountersStore().save('unova-route-19', {
       status: 'missed',
       players: [{ species: 'patrat', speciesId: 504 }, null],
@@ -543,10 +543,11 @@ describe('EncounterRow with an encounter', () => {
     expect(wrapper.find('.header .sprites').exists()).toBe(false) // missed: nothing caught
 
     const panel = wrapper.get('.panel .pair-layout')
-    expect(panel.get('button.nickname').text()).toBe('Patrat / —')
-    expect(panel.get('button.nickname').classes()).toContain('placeholder')
+    expect(panel.get('[data-player="0"] .nickname').text()).toBe('No nickname')
+    expect(panel.get('[data-player="0"] .nickname').classes()).toContain('placeholder')
     const blank = panel.get('[data-player="1"]')
     expect(blank.get('.species').text()).toBe('No Pokémon')
+    expect(blank.find('.nickname').exists()).toBe(false)
     expect(blank.find('.level').exists()).toBe(false)
     expect(panel.findAll('.mon-sprite img')).toHaveLength(1)
   })
@@ -563,7 +564,7 @@ describe('EncounterRow with an encounter', () => {
       expect(dialog.props('initial')).toMatchObject({ species: 'purrloin', nature: 'Timid' })
     })
 
-    it('saves only that side, keeping the rest of the pair', async () => {
+    it('saves that side and the nickname, keeping the rest of the pair', async () => {
       const store = useEncountersStore()
       store.save('unova-route-19', {
         nickname: 'Pat',
@@ -578,17 +579,20 @@ describe('EncounterRow with an encounter', () => {
       const wrapper = mountRow()
       await wrapper.findAll('button.mon-sprite')[1]!.trigger('click')
 
-      wrapper.getComponent(PokemonDialog).vm.$emit('save', {
+      const dialog = wrapper.getComponent(PokemonDialog)
+      expect(dialog.props('nickname')).toBe('Pat')
+      const liepard = {
         species: 'liepard',
         speciesId: 510,
         level: 20,
         nature: 'Jolly',
         primaryType: 'dark',
-      })
+      }
+      dialog.vm.$emit('save', liepard, 'Twin')
       await wrapper.vm.$nextTick()
 
       expect(store.get('unova-route-19')).toEqual({
-        nickname: 'Pat',
+        nickname: 'Twin',
         status: 'caught',
         placement: 'party',
         partySince: since,
@@ -624,14 +628,16 @@ describe('EncounterRow with an encounter', () => {
   })
 
   describe('inline nickname editing', () => {
-    const startEditing = async (w: ReturnType<typeof mountRow>) => {
-      await w.get('button.nickname').trigger('click')
-      return w.get('input.nickname-input')
+    const startEditing = async (w: ReturnType<typeof mountRow>, side: 0 | 1 = 0) => {
+      await w.get(`[data-player="${side}"] button.nickname`).trigger('click')
+      return w.get(`[data-player="${side}"] input.nickname-input`)
     }
+    const names = (w: ReturnType<typeof mountRow>) =>
+      w.findAll('button.nickname').map((n) => n.text())
 
-    it('saves on Enter', async () => {
+    it.each([0, 1] as const)('renames both from side %i, on Enter', async (side) => {
       const wrapper = mountRow()
-      const input = await startEditing(wrapper)
+      const input = await startEditing(wrapper, side)
       expect((input.element as HTMLInputElement).value).toBe('Pat')
 
       await input.setValue('  Twin ')
@@ -639,7 +645,7 @@ describe('EncounterRow with an encounter', () => {
 
       expect(useEncountersStore().get('unova-route-19')?.nickname).toBe('Twin')
       expect(wrapper.find('input.nickname-input').exists()).toBe(false)
-      expect(wrapper.get('button.nickname').text()).toBe('Twin')
+      expect(names(wrapper)).toEqual(['Twin', 'Twin'])
     })
 
     it('cancels on Escape', async () => {
@@ -649,17 +655,17 @@ describe('EncounterRow with an encounter', () => {
       await input.trigger('keydown', { key: 'Escape' })
 
       expect(useEncountersStore().get('unova-route-19')?.nickname).toBe('Pat')
-      expect(wrapper.get('button.nickname').text()).toBe('Pat')
+      expect(names(wrapper)).toEqual(['Pat', 'Pat'])
     })
 
-    it('clears the nickname when emptied, falling back to the species', async () => {
+    it('clears the nickname when emptied', async () => {
       const wrapper = mountRow()
       const input = await startEditing(wrapper)
       await input.setValue('')
       await input.trigger('blur')
 
       expect(useEncountersStore().get('unova-route-19')?.nickname).toBeUndefined()
-      expect(wrapper.get('button.nickname').text()).toBe('Patrat / Purrloin')
+      expect(names(wrapper)).toEqual(['No nickname', 'No nickname'])
     })
 
     it('keeps a party pair in its slot when renamed', async () => {

@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useId } from 'vue'
+import { computed, ref, useId } from 'vue'
 import { mdiDelete, mdiPackageVariant, mdiPlus, mdiPokeball, mdiSkull } from '@mdi/js'
-import { formatSlug } from '@/api/pokeapi'
 
 import {
   placementOf,
@@ -81,37 +80,9 @@ function outcomeTitle(outcome: Outcome, label: string) {
     : label
 }
 
-/** The species, e.g. "Patrat / Purrloin" ("—" for a blank side; just "Patrat" when solo). */
-const speciesText = computed(() =>
-  encounter.value
-    ? activePlayers.value.map((p) => (p ? formatSlug(p.species) : '—')).join(' / ')
-    : '',
-)
-
-// --- Inline nickname editing (shared, middle column) ----------------------------------------
-const editingNickname = ref(false)
-const nicknameDraft = ref('')
-const nicknameInput = ref<HTMLInputElement | null>(null)
-
-async function startNickname() {
-  nicknameDraft.value = encounter.value?.nickname ?? ''
-  editingNickname.value = true
-  await nextTick()
-  nicknameInput.value?.focus()
-  nicknameInput.value?.select()
-}
-
-function commitNickname() {
-  if (!editingNickname.value) return // already committed/cancelled (blur after Enter/Escape)
-  editingNickname.value = false
-  const e = encounter.value
-  if (!e) return
-  const nickname = nicknameDraft.value.trim() || undefined
-  if (nickname !== e.nickname) store.save(props.slug, { ...e, nickname })
-}
-
-function cancelNickname() {
-  editingNickname.value = false
+/** Either side's nickname was edited: it's the pair's. */
+function onRename(nickname: string | undefined) {
+  if (encounter.value) store.save(props.slug, { ...encounter.value, nickname })
 }
 
 const expanded = ref(true)
@@ -173,14 +144,14 @@ const gifFor = ref<{ encounter: Encounter; faintedBy: 0 | 1 } | null>(null)
 // --- Per-Pokémon editor (opened by clicking a panel sprite) ----------------------------------
 const editingSide = ref<0 | 1 | null>(null)
 
-function onSavePokemon(pokemon: PlayerPokemon) {
+function onSavePokemon(pokemon: PlayerPokemon, nickname: string | undefined) {
   const e = encounter.value
   const side = editingSide.value
   editingSide.value = null
   if (!e || side === null) return
   const players: Encounter['players'] = [...e.players]
   players[side] = pokemon
-  store.save(props.slug, { ...e, players })
+  store.save(props.slug, { ...e, nickname, players })
 }
 </script>
 
@@ -225,60 +196,29 @@ function onSavePokemon(pokemon: PlayerPokemon) {
 
     <div v-if="encounter && expanded" :id="panelId" class="panel">
       <div class="pair-layout" :class="{ solo: !settings.soulLink }">
-        <div class="shared">
-          <input
-            v-if="editingNickname"
-            ref="nicknameInput"
-            v-model="nicknameDraft"
-            class="nickname-input"
-            name="nickname"
-            maxlength="12"
-            autocomplete="off"
-            aria-label="Nickname"
-            :placeholder="speciesText"
-            @keydown.enter.prevent.stop="commitNickname"
-            @keydown.esc.prevent.stop="cancelNickname"
-            @blur="commitNickname"
-          />
-          <span
-            v-else-if="readonly"
-            class="nickname readonly"
-            :class="{ placeholder: !encounter.nickname }"
-          >
-            {{ encounter.nickname || speciesText }}
-          </span>
-          <button
-            v-else
-            type="button"
-            class="nickname"
-            :class="{ placeholder: !encounter.nickname }"
-            title="Click to edit nickname"
-            aria-label="Edit nickname"
-            @click="startNickname"
-          >
-            {{ encounter.nickname || speciesText }}
-          </button>
-        </div>
-
         <EncounterMon
           :dead="grayscale"
           :pokemon="encounter.players[0]"
+          :nickname="encounter.nickname"
           :culprit="encounter.faintedBy === 0"
           :player="settings.displayName(0)"
           :side="0"
           :readonly="readonly"
           @edit="editingSide = 0"
+          @rename="onRename"
         />
 
         <EncounterMon
           v-if="settings.soulLink"
           :dead="grayscale"
           :pokemon="encounter.players[1]"
+          :nickname="encounter.nickname"
           :culprit="encounter.faintedBy === 1"
           :player="settings.displayName(1)"
           :side="1"
           :readonly="readonly"
           @edit="editingSide = 1"
+          @rename="onRename"
         />
 
         <span v-if="!readonly" class="quick-actions">
@@ -335,6 +275,7 @@ function onSavePokemon(pokemon: PlayerPokemon) {
       :location-name="name"
       :player="settings.displayName(editingSide)"
       :initial="encounter.players[editingSide]"
+      :nickname="encounter.nickname"
       @save="onSavePokemon"
       @close="editingSide = null"
     />
@@ -421,7 +362,7 @@ button:focus-visible {
 
 /* Quick actions: round icon buttons; the one matching the pair's state is filled. */
 .quick-actions {
-  grid-row: 3;
+  grid-row: 2;
   grid-column: 1 / -1;
   align-self: end;
   justify-self: center;
@@ -460,15 +401,14 @@ button:focus-visible {
   border-top: 1px solid var(--color-border);
 }
 
-/* The sprites span every row. Beside them, the nickname sits on its own line above the info; the
-   quick actions share the info's row, so they can line up with the nature at its bottom. */
+/* The sprites span every row, with the info centred beside them. The quick actions share the info's
+   row, so they can line up with the nature at its bottom. */
 .pair-layout {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) auto;
-  grid-template-rows: 1fr auto auto 1fr;
+  grid-template-rows: 1fr auto 1fr;
   grid-template-areas:
     's0 . . s1'
-    's0 shared shared s1'
     's0 i0 i1 s1'
     's0 . . s1';
   align-items: center;
@@ -479,91 +419,32 @@ button:focus-visible {
   grid-template-columns: auto minmax(0, 1fr);
   grid-template-areas:
     's0 .'
-    's0 shared'
     's0 i0'
     's0 .';
-}
-
-.shared {
-  grid-area: shared;
-  display: flex;
-  justify-content: center;
-}
-
-/* Single player: the nickname starts where the info does. */
-.solo .shared {
-  justify-content: flex-start;
-}
-
-/* Inline-editable nickname: plain text until clicked. */
-.nickname {
-  max-width: 14rem;
-  overflow: hidden;
-  padding: 0.15rem 0;
-  border: 0;
-  border-bottom: 1px dotted transparent;
-  border-radius: 0;
-  background: none;
-  color: var(--color-text);
-  font: inherit;
-  font-size: var(--text-lg);
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  cursor: text;
-}
-
-.nickname.readonly {
-  cursor: default;
-}
-
-.nickname:not(.readonly):hover,
-.nickname:focus-visible {
-  border-bottom-color: currentColor;
-}
-
-.nickname.placeholder {
-  font-style: italic;
-  font-weight: 600;
-  opacity: 0.6;
-}
-
-.nickname-input {
-  width: 12rem;
-  max-width: 100%;
-  padding: 0.15rem 0.4rem;
-  border: 1px solid var(--color-border);
-  border-radius: 6px;
-  background: var(--color-background);
-  color: var(--color-text);
-  font: inherit;
-  font-size: var(--text-lg);
-  font-weight: 600;
-  text-align: center;
-}
-
-.solo .nickname-input {
-  text-align: left;
 }
 
 /* Narrow screens: no room between the natures, so the actions go underneath. */
 @media (max-width: 680px) {
   .quick-actions {
-    grid-row: 5;
+    grid-row: 4;
     height: auto;
     margin-top: 0.5rem;
   }
 }
 
-/* Phones: a pair's nickname doesn't fit between the sprites, so it goes above them. */
+/* Phones: no room between a pair's sprites, so each one's info goes below it. */
 @media (max-width: 560px) {
   .pair-layout:not(.solo) {
-    grid-template-rows: auto 1fr auto 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto;
     grid-template-areas:
-      'shared shared shared shared'
-      's0 . . s1'
-      's0 i0 i1 s1'
-      's0 . . s1';
+      's0 s1'
+      'i0 i1';
+    align-items: start;
+  }
+
+  .pair-layout:not(.solo) .quick-actions {
+    grid-row: 3;
   }
 }
 </style>

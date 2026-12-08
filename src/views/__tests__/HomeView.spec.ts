@@ -186,12 +186,11 @@ describe('HomeView', () => {
     wrapper.unmount()
   })
 
-  it('opens the share dialog, with no Live pill until the run is shared', async () => {
+  it('opens the share dialog', async () => {
     const { wrapper, pinia } = await mountHome()
     await useAuthStore(pinia).init()
     useAuthStore(pinia).user = { uid: 'me', name: 'Roy', photo: null }
 
-    expect(wrapper.find('.live-pill').exists()).toBe(false)
     await wrapper.get('button.share-run').trigger('click')
     expect(wrapper.findComponent(ShareDialog).exists()).toBe(true)
     wrapper.unmount()
@@ -219,7 +218,7 @@ describe('HomeView', () => {
     share.status = 'live'
     await flushPromises()
 
-    for (const button of ['.guest-notice .sign-in', 'button.share-run', 'button.live-pill']) {
+    for (const button of ['.guest-notice .sign-in', 'button.share-run']) {
       await wrapper.get(button).trigger('click')
       expect(wrapper.findComponent(SignInDialog).exists()).toBe(true)
       expect(wrapper.findComponent(ShareDialog).exists()).toBe(false)
@@ -243,7 +242,7 @@ describe('HomeView', () => {
     share.status = 'live'
     await flushPromises()
 
-    expect(wrapper.get('.live-pill').text()).toBe('Guest · view only')
+    expect(wrapper.find('.sync-problem').exists()).toBe(false)
     expect(wrapper.get('.guest-notice').text()).toContain('Sign in to edit')
     expect(wrapper.find('button.run-settings').exists()).toBe(false)
     expect(wrapper.find('button.add-attempt').exists()).toBe(false)
@@ -258,21 +257,28 @@ describe('HomeView', () => {
     wrapper.unmount()
   })
 
-  it('shows the shared-run pill state and refused-edit notices', async () => {
+  it('shows when a shared run is not saving, and refused-edit notices', async () => {
     const { wrapper, pinia } = await mountHome()
     const share = useShareStore(pinia)
     useAuthStore(pinia).user = { uid: 'me', name: 'Roy', photo: null }
 
     share.shareId = 'A'.repeat(20)
-    share.status = 'live'
-    await flushPromises()
-    expect(wrapper.get('.live-pill').text()).toBe('Live')
     share.unsaved = 2
-    await flushPromises()
-    expect(wrapper.get('.live-pill').text()).toBe('Saving…')
+    for (const status of ['connecting', 'live'] as const) {
+      share.status = status
+      await flushPromises()
+      expect(wrapper.find('.sync-problem').exists()).toBe(false)
+    }
     share.status = 'offline'
     await flushPromises()
-    expect(wrapper.get('.live-pill').text()).toBe('Offline · 2 unsaved')
+    expect(wrapper.get('.sync-problem').text()).toBe('Offline · 2 unsaved')
+    share.status = 'error'
+    share.error = 'Lost connection'
+    await flushPromises()
+    expect(wrapper.get('.sync-problem').text()).toBe('Not connected')
+    expect(wrapper.get('.sync-problem').attributes('title')).toBe('Lost connection')
+    await wrapper.get('.sync-problem').trigger('click')
+    expect(wrapper.findComponent(ShareDialog).exists()).toBe(true)
 
     share.conflicts = ['Route 4 (Run 1)']
     await flushPromises()

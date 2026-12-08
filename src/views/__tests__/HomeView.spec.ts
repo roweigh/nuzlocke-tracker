@@ -11,6 +11,8 @@ import { BASE_URL, clearCache } from '@/api/pokeapi'
 import { useSettingsStore } from '@/stores/settings'
 import { useShareStore } from '@/stores/share'
 import { useAuthStore } from '@/stores/auth'
+import { B2W2_LEVEL_CAPS } from '@/data/progression/b2w2LevelCaps'
+import { useProgressStore } from '@/stores/progress'
 import { useEncountersStore } from '@/stores/encounters'
 
 type FetchStub = (url: string) => Promise<unknown>
@@ -54,6 +56,7 @@ const fakeRegion = {
 afterEach(() => {
   vi.unstubAllGlobals()
   clearCache()
+  sessionStorage.clear()
   localStorage.clear() // player names / encounters persist; don't leak between tests
 })
 
@@ -124,6 +127,25 @@ describe('HomeView', () => {
     return { wrapper, pinia }
   }
 
+  it('scrolls to the next boss when the next cap is clicked, not on load', async () => {
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
+    const { wrapper, pinia } = await mountHome()
+    expect(scroll).not.toHaveBeenCalled()
+
+    await wrapper.get('button.next-cap').trigger('click')
+    expect(scroll.mock.contexts).toEqual([wrapper.get('[data-cap="cheren"]').element])
+    const progress = useProgressStore(pinia)
+    expect(progress.isBeaten('cheren')).toBe(false)
+
+    // Nobody left: nowhere to scroll to.
+    B2W2_LEVEL_CAPS.forEach((c) => progress.toggle(c.id))
+    await flushPromises()
+    expect(wrapper.get('.next-cap').text()).toBe('All caps cleared')
+    expect(wrapper.find('button.next-cap').exists()).toBe(false)
+    scroll.mockRestore()
+    wrapper.unmount()
+  })
+
   it("leaves the next boss's type out of a randomized run", async () => {
     const { wrapper, pinia } = await mountHome()
     useSettingsStore(pinia).randomized = true
@@ -184,7 +206,7 @@ describe('HomeView', () => {
     expect(wrapper.findComponent(ShareDialog).exists()).toBe(false)
 
     // Viewing as a guest closes the dialog to show the run.
-    await wrapper.get('button.view-as-guest').trigger('click')
+    await wrapper.get('dialog button.close').trigger('click')
     expect(wrapper.findComponent(SignInDialog).exists()).toBe(false)
     wrapper.unmount()
     window.history.replaceState(null, '', '/')
@@ -201,7 +223,7 @@ describe('HomeView', () => {
       await wrapper.get(button).trigger('click')
       expect(wrapper.findComponent(SignInDialog).exists()).toBe(true)
       expect(wrapper.findComponent(ShareDialog).exists()).toBe(false)
-      await wrapper.get('button.view-as-guest').trigger('click')
+      await wrapper.get('dialog button.close').trigger('click')
       expect(wrapper.findComponent(SignInDialog).exists()).toBe(false)
     }
 

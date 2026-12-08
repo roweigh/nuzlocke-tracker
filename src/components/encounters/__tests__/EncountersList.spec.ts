@@ -21,7 +21,7 @@ const locations = [...new Set(B2W2_LEVEL_CAPS.map((c) => c.after))].map((name, i
 }))
 
 let pinia: Pinia
-let wrapper: VueWrapper
+let wrapper: VueWrapper<InstanceType<typeof EncountersList>>
 /** The trainers scrolled to, in order. */
 let scrolledTo: (string | undefined)[]
 
@@ -45,30 +45,49 @@ const mountList = () => {
 }
 
 describe('EncountersList: scrolling to the upcoming trainer', () => {
-  it('centres them when the page loads, but not when one is beaten', async () => {
+  it('stays put on loading, beating a trainer, and switching runs', async () => {
     useProgressStore().toggle('cheren')
     mountList()
-    expect(scrolledTo).toEqual(['roxie'])
-    expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({ block: 'center' })
-
     useProgressStore().toggle('roxie')
     await nextTick()
-    expect(scrolledTo).toEqual(['roxie'])
-  })
-
-  it('stays put when switching to another run', async () => {
-    useProgressStore().toggle('cheren')
-    mountList()
     useAttemptsStore().add()
     await nextTick()
     useAttemptsStore().select('run-1')
     await nextTick()
+    expect(scrolledTo).toEqual([])
+  })
+
+  it('centres them when asked, following progress and the selected run', async () => {
+    useProgressStore().toggle('cheren')
+    mountList()
+    wrapper.vm.scrollToNextCap()
     expect(scrolledTo).toEqual(['roxie'])
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({
+      block: 'center',
+      behavior: 'smooth',
+    })
+
+    useAttemptsStore().add()
+    await nextTick()
+    wrapper.vm.scrollToNextCap()
+    expect(scrolledTo).toEqual(['roxie', 'cheren'])
+  })
+
+  it('jumps instead of animating when reduced motion is preferred', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }))
+    mountList()
+    wrapper.vm.scrollToNextCap()
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({
+      block: 'center',
+      behavior: 'auto',
+    })
+    vi.unstubAllGlobals()
   })
 
   it('stays put when every trainer is beaten', () => {
     B2W2_LEVEL_CAPS.forEach((c) => useProgressStore().toggle(c.id))
     mountList()
+    wrapper.vm.scrollToNextCap()
     expect(scrolledTo).toEqual([])
   })
 })

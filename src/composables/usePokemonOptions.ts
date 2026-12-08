@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import {
   formatSlug,
   getLocationSpecies,
@@ -13,7 +13,7 @@ import { useSettingsStore } from '@/stores/settings'
 
 /**
  * Species options for a Pokémon picker at a location: the species found there first
- * (`suggestions`), and every Gen I–V species (`allOptions`). Call `load()` once mounted.
+ * (`suggestions`), and every Gen I–V species (`allOptions`). Loads when the component mounts.
  */
 export function usePokemonOptions(locationSlug: () => string) {
   const settings = useSettingsStore()
@@ -83,14 +83,14 @@ export function usePokemonOptions(locationSlug: () => string) {
     loading.value = false
   }
 
+  onMounted(load)
+
   return {
-    allSpecies,
     speciesByName,
     suggestions,
     allOptions,
     loading,
     speciesError,
     suggestionsError,
-    load,
   }
 }

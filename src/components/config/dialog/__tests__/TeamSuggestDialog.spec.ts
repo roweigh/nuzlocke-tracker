@@ -119,6 +119,15 @@ describe('TeamSuggestDialog', () => {
     expect(wrapper.get('.summary').text()).toContain('ranked by closest to party')
   })
 
+  it('starts from the top of the list when the ranking changes', async () => {
+    save('a', ['charmander', 4, 'fire', 5], ['squirtle', 7, 'water', 5])
+    const wrapper = mountDialog()
+    wrapper.get('.teams').element.scrollTop = 50
+
+    await wrapper.get('input[name="team-ranking"][value="closest"]').setValue()
+    expect(wrapper.get('.teams').element.scrollTop).toBe(0)
+  })
+
   it('ranks by defensive coverage once the full types load', async () => {
     save('a', ['charmander', 4, 'fire', 50], ['squirtle', 7, 'water', 50])
     save('b', ['bulbasaur', 1, 'grass', 5], ['caterpie', 10, 'bug', 5])
@@ -141,7 +150,7 @@ describe('TeamSuggestDialog', () => {
     useSettingsStore().teamRanking = 'coverage'
     const wrapper = mountDialog()
     await flushPromises()
-    expect(wrapper.get('.note').text()).toContain("Types for 1 Pokémon couldn't be loaded")
+    expect(wrapper.get('.hint').text()).toContain("Types for 1 Pokémon couldn't be loaded")
   })
 
   it('counts single Pokémon when not a soul link', () => {

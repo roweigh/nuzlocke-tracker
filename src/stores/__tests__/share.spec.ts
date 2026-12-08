@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { BACKUP_KEY, isShareId, randomShareId, SHARE_KEY, useShareStore } from '../share'
-import { useEncountersStore, type Encounter } from '../encounters'
+import { isShareId, randomShareId, SHARE_KEY, useShareStore } from '../share'
+import { ATTEMPTS_STORAGE_KEY, useEncountersStore, type Encounter } from '../encounters'
 import { useProgressStore } from '../progress'
 import { useSettingsStore } from '../settings'
 import { useAuthStore } from '../auth'
@@ -154,15 +154,21 @@ const settle = async () => {
   }
 }
 
-beforeEach(() => {
+/** Another browser: nothing saved, and no link open. (Devices in a test share one window.) */
+function newBrowser() {
   localStorage.clear()
+  sessionStorage.clear()
+  window.history.replaceState(null, '', '/')
+}
+
+beforeEach(() => {
+  newBrowser()
   fake.docs.clear()
   fake.listeners.clear()
   fake.commits.length = 0
   fake.offline = false
   fake.hold = null
   fake.denied = false
-  window.history.replaceState(null, '', '/')
 })
 
 afterEach(() => {
@@ -188,13 +194,22 @@ async function shareAndJoin() {
   await settle()
   const id = a.share.shareId!
 
-  localStorage.clear()
+  newBrowser()
   const b = device()
   b.save('route-9', pair('lillipup'))
   await b.share.join(id)
   await settle()
   fake.commits.length = 0
   return { a, b, id }
+}
+
+/** The locations in the browser's own saved tracker. */
+const ownSlugs = () => {
+  const saved = JSON.parse(localStorage.getItem(ATTEMPTS_STORAGE_KEY) ?? '{}') as Record<
+    string,
+    object
+  >
+  return Object.values(saved).flatMap((run) => Object.keys(run))
 }
 
 describe('sharing', () => {
@@ -209,7 +224,7 @@ describe('sharing', () => {
     expect(a.share.status).toBe('live')
     expect(a.share.link).toBe(`${window.location.origin}/?run=${id}`)
     expect(window.location.search).toBe(`?run=${id}`)
-    expect(localStorage.getItem(SHARE_KEY)).toBe(id)
+    expect(sessionStorage.getItem(SHARE_KEY)).toBe(id)
     const user = a.auth.user!
     expect(fake.docs.get(id)).toMatchObject({
       v: 2,
@@ -220,15 +235,13 @@ describe('sharing', () => {
     expect(a.share.members).toEqual([{ uid: user.uid, name: user.name }])
   })
 
-  it("joins from a link: shows the shared run and sets the joiner's own data aside", async () => {
+  it("joins from a link: shows the shared run and leaves the joiner's own data alone", async () => {
     const { a, b } = await shareAndJoin()
 
     expect(b.share.status).toBe('live')
     expect(b.slugs()).toEqual(['route-1'])
-    expect(b.share.hasBackup).toBe(true)
-    expect(JSON.parse(localStorage.getItem(BACKUP_KEY)!)).toMatchObject({
-      encounters: { 'run-1': { 'route-9': { players: [{ species: 'lillipup' }, {}] } } },
-    })
+    expect(b.share.hasOwnRun()).toBe(true)
+    expect(ownSlugs()).toEqual(['route-9'])
     // Joining adds B to the members, and doesn't write anything else back.
     expect(fake.commits).toEqual([])
     expect(b.share.members.map((m) => m.uid)).toEqual([a.auth.user!.uid, b.auth.user!.uid])
@@ -387,7 +400,7 @@ describe('leaving and links', () => {
     expect(b.share.status).toBe('off')
     expect(b.share.shareId).toBeNull()
     expect(b.slugs()).toEqual(['route-9'])
-    expect(localStorage.getItem(BACKUP_KEY)).toBeNull()
+    expect(ownSlugs()).toEqual(['route-9'])
     expect(window.location.search).toBe('')
 
     // No longer synced, either way.
@@ -396,6 +409,76 @@ describe('leaving and links', () => {
     await settle()
     expect(b.slugs()).toEqual(['route-6', 'route-9'])
     expect(a.slugs()).toEqual(['route-1', 'route-5'])
+  })
+
+  it('keeps a copy of the run on leaving without a tracker of your own', async () => {
+    const a = device()
+    a.save('route-1', pair('patrat'))
+    await a.share.start()
+    await settle()
+    const id = a.share.shareId!
+
+    newBrowser()
+    const b = device()
+    await b.share.join(id)
+    await settle()
+    expect(b.share.hasOwnRun()).toBe(false)
+    b.share.leave()
+    await settle()
+    expect(b.slugs()).toEqual(['route-1'])
+    expect(ownSlugs()).toEqual(['route-1'])
+  })
+
+  it('shows your own tracker without ?run=, not the last shared run', async () => {
+    const { b, id } = await shareAndJoin()
+    b.save('route-2', pair('snivy')) // saved to the shared run only
+    await settle()
+    expect(ownSlugs()).toEqual(['route-9'])
+
+    window.history.replaceState(null, '', '/')
+    const plain = device()
+    await plain.share.init()
+    await settle()
+    expect(plain.share.shareId).toBeNull()
+    expect(plain.share.status).toBe('off')
+    expect(plain.slugs()).toEqual(['route-9'])
+
+    // The link still opens the run.
+    window.history.replaceState(null, '', `/?run=${id}`)
+    const linked = device()
+    await linked.share.init()
+    await settle()
+    expect(linked.slugs()).toEqual(['route-1', 'route-2'])
+  })
+
+  it('shows an empty tracker without ?run= after sharing yours', async () => {
+    const a = device()
+    a.save('route-1', pair('patrat'))
+    await a.share.start()
+    await settle()
+
+    window.history.replaceState(null, '', '/')
+    const plain = device()
+    await plain.share.init()
+    await settle()
+    expect(plain.share.shareId).toBeNull()
+    expect(plain.slugs()).toEqual([])
+  })
+
+  it('goes back to your own tracker from a bad link', async () => {
+    const own = device()
+    own.save('route-9', pair('lillipup'))
+    await settle()
+
+    for (const id of ['bad', 'x'.repeat(20)]) {
+      window.history.replaceState(null, '', `/?run=${id}`)
+      const b = device()
+      await b.share.init()
+      await settle()
+      expect(b.share.status).toBe('error')
+      expect(window.location.search).toBe('')
+      expect(b.slugs()).toEqual(['route-9'])
+    }
   })
 
   it("reports a link to a run that doesn't exist, keeping local data", async () => {
@@ -407,7 +490,7 @@ describe('leaving and links', () => {
     expect(b.share.status).toBe('error')
     expect(b.share.error).toMatch(/doesn't exist/)
     expect(b.share.shareId).toBeNull()
-    expect(b.share.hasBackup).toBe(false)
+    expect(window.location.search).toBe('')
     expect(b.slugs()).toEqual(['route-9'])
   })
 
@@ -472,7 +555,7 @@ describe('leaving and links', () => {
     await settle()
     const id = a.share.shareId!
 
-    localStorage.clear()
+    newBrowser()
     window.history.replaceState(null, '', `/?run=${id}`)
     const b = device({ signedOut: true })
     await b.share.init()
@@ -524,7 +607,7 @@ describe('leaving and links', () => {
     await settle()
     const id = a.share.shareId!
 
-    localStorage.clear()
+    newBrowser()
     const b = device({ signedOut: true })
     b.save('route-9', pair('lillipup'))
     await b.share.join(id)
@@ -558,7 +641,7 @@ describe('leaving and links', () => {
     await settle()
     const id = a.share.shareId!
 
-    localStorage.clear()
+    newBrowser()
     const b = device({ signedOut: true })
     await b.share.join(id)
     await b.share.viewAsGuest()
@@ -581,13 +664,12 @@ describe('leaving and links', () => {
     await settle()
     const id = a.share.shareId!
 
-    localStorage.clear()
+    newBrowser()
     const b = device({ signedOut: true })
     await b.share.join(id)
     await b.share.viewAsGuest()
     await settle()
 
-    window.history.replaceState(null, '', '/')
     const reloaded = device({ signedOut: true })
     await reloaded.share.init()
     await settle()
@@ -614,7 +696,7 @@ describe('leaving and links', () => {
     await settle()
     const id = a.share.shareId!
 
-    localStorage.clear()
+    newBrowser()
     window.history.replaceState(null, '', `/?run=${id}`)
     const b = device()
     await b.share.init()
@@ -622,10 +704,10 @@ describe('leaving and links', () => {
     expect(b.share.status).toBe('live')
     expect(b.slugs()).toEqual(['route-1'])
 
-    // "Reload": a fresh device reading the same storage reconnects without the link.
-    window.history.replaceState(null, '', '/')
+    // "Reload": a fresh device reading the same storage shows the run straight away, and reconnects.
     const reloaded = device()
     expect(reloaded.share.shareId).toBe(id)
+    expect(reloaded.slugs()).toEqual(['route-1'])
     await reloaded.share.init()
     await settle()
     expect(reloaded.share.status).toBe('live')

@@ -1,11 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, useId, watch } from 'vue'
-import { getPokemonTypes, idFromUrl } from '@/api/pokeapi'
-import BaseButton from '../../base/BaseButton.vue'
+import { computed, ref, watch } from 'vue'
 import BaseDialog from '../../base/BaseDialog.vue'
-import PokemonCombobox from '../../PokemonCombobox.vue'
+import BaseToggle from '../../base/BaseToggle.vue'
+import PokemonFields from './PokemonFields.vue'
+import { usePokemonDraft } from '@/composables/usePokemonDraft'
 import { usePokemonOptions } from '@/composables/usePokemonOptions'
-import { NATURES } from '@/data/natures'
 import {
   placementOf,
   useEncountersStore,
@@ -27,36 +26,32 @@ const emit = defineEmits<{
   close: []
 }>()
 
-const STATUSES: { value: EncounterStatus; label: string }[] = [
-  { value: 'caught', label: 'Caught' },
-  { value: 'fainted', label: 'Fainted' },
-  { value: 'missed', label: 'Missed' },
+const GREEN = 'hsl(150, 60%, 35%)'
+const STATUSES: { value: EncounterStatus; label: string; color: string }[] = [
+  { value: 'caught', label: 'Caught', color: GREEN },
+  { value: 'fainted', label: 'Fainted', color: 'hsl(0, 65%, 48%)' },
+  { value: 'missed', label: 'Missed', color: 'hsl(0, 0%, 50%)' },
 ]
-
-const uid = useId()
 
 const settings = useSettingsStore()
 const PLAYERS = [0, 1] as const
 
-// Form state
-interface Side {
-  species: string | null
-  level: number | ''
-  nature: string
-  shiny: boolean
-}
-const sideFrom = (p: PlayerPokemon | null | undefined): Side => ({
-  species: p?.species ?? null,
-  level: p?.level ?? '',
-  nature: p?.nature ?? '',
-  shiny: !!p?.shiny,
-})
+// Data: species options (location species first)
+const {
+  speciesByName,
+  suggestions,
+  allOptions,
+  loading: suggestionsLoading,
+  speciesError,
+  suggestionsError,
+} = usePokemonOptions(() => props.locationSlug)
 
+// Form state
 const nickname = ref(props.initial?.nickname ?? '')
-const sides = reactive<[Side, Side]>([
-  sideFrom(props.initial?.players[0]),
-  sideFrom(props.initial?.players[1]),
-])
+const sides = [
+  usePokemonDraft(() => props.initial?.players[0], speciesByName),
+  usePokemonDraft(() => props.initial?.players[1], speciesByName),
+] as const
 const status = ref<EncounterStatus>(props.initial?.status ?? 'caught')
 const formError = ref<string | null>(null)
 
@@ -70,72 +65,18 @@ const placement = ref<Placement>(
       ? 'party'
       : 'box',
 )
-const PLACEMENTS: { value: Placement; label: string }[] = [
-  { value: 'party', label: 'Party' },
-  { value: 'box', label: 'Boxed' },
-]
-
-// Data: species options (location species first)
-const {
-  speciesByName,
-  suggestions,
-  allOptions,
-  loading: suggestionsLoading,
-  speciesError,
-  suggestionsError,
-  load,
-} = usePokemonOptions(() => props.locationSlug)
-
-// --- Dupe-type clause -------------------------------------------------------------------------
-// Gen V primary type of each side's picked Pokémon (null while unknown/loading).
-const sideTypes = reactive<[string | null, string | null]>([
-  props.initial?.players[0]?.primaryType ?? null,
-  props.initial?.players[1]?.primaryType ?? null,
-])
-const typeLoads: [Promise<void> | null, Promise<void> | null] = [null, null]
-
-function speciesIdOf(i: 0 | 1): number | undefined {
-  const name = sides[i].species
-  if (!name) return undefined
-  const s = speciesByName.value.get(name)
-  if (s) return idFromUrl(s.url)
-  const p = props.initial?.players[i]
-  return p?.species === name ? p.speciesId : undefined
-}
-
-for (const i of PLAYERS) {
-  watch(
-    () => speciesIdOf(i),
-    (id, oldId) => {
-      if (id === oldId && sideTypes[i]) return
-      if (id === undefined) {
-        sideTypes[i] = null
-        typeLoads[i] = null
-        return
-      }
-      const initial = props.initial?.players[i]
-      if (initial?.speciesId === id && initial.primaryType) {
-        sideTypes[i] = initial.primaryType
-        return
-      }
-      sideTypes[i] = null
-      typeLoads[i] = getPokemonTypes(id)
-        .then((types) => {
-          if (speciesIdOf(i) === id) sideTypes[i] = types[0]?.name ?? null
-        })
-        .catch(() => {
-          // Unknown type: the clause can't be checked for this side.
-        })
-    },
-    { immediate: true },
-  )
-}
-
 /**
  * Why this pair can't go in the party (only when it's full; this pair's own slot doesn't count),
  * or null. Dupe-type clashes are allowed and flagged in the party strips instead.
  */
 const partyReason = computed(() => encounters.partyBlockReason(props.locationSlug))
+
+const placements = computed<
+  { value: Placement; label: string; color: string; disabled?: boolean }[]
+>(() => [
+  { value: 'party', label: 'Party', color: GREEN, disabled: !!partyReason.value },
+  { value: 'box', label: 'Boxed', color: 'hsl(210, 25%, 45%)' },
+])
 
 // If Party becomes unavailable, fall back to Boxed.
 watch(
@@ -146,37 +87,24 @@ watch(
   { immediate: true },
 )
 
-watch([() => sides[0].species, () => sides[1].species, status, placement], () => {
+watch([() => sides[0].draft.species, () => sides[1].draft.species, status, placement], () => {
   formError.value = null
 })
 
 /** Validates one side; returns the Pokémon, `null` for a blank side, or an error message. */
 function readSide(i: 0 | 1): PlayerPokemon | null | string {
-  const side = sides[i]
   const player = settings.displayName(i)
-  const picked = side.species ? speciesByName.value.get(side.species) : undefined
-  if (!picked) {
-    return status.value === 'missed' ? null : `Pick a Pokémon for ${player}.`
-  }
-  const level = side.level === '' ? undefined : Number(side.level)
-  if (level !== undefined && (!Number.isInteger(level) || level < 1 || level > 100)) {
-    return `${player}'s level must be between 1 and 100.`
-  }
-  return {
-    species: picked.name,
-    speciesId: idFromUrl(picked.url),
-    level,
-    nature: side.nature || undefined,
-    primaryType: sideTypes[i] ?? undefined,
-    ...(side.shiny ? { shiny: true } : {}),
-  }
+  const pokemon = sides[i].toPokemon()
+  if (!pokemon) return status.value === 'missed' ? null : `Pick a Pokémon for ${player}.`
+  if (!sides[i].levelValid.value) return `${player}'s level must be between 1 and 100.`
+  return pokemon
 }
 
 async function onSave() {
   const caught = status.value === 'caught'
   // Make sure both primary types are known so they're saved (the party strip's dupe-type warning
   // needs them, including for boxed pairs that move into the party later).
-  if (caught) await Promise.all(typeLoads)
+  if (caught) await Promise.all(sides.map((s) => s.typeSettled()))
 
   // A side that isn't in this run (player 2 when not a soul link) is always blank.
   const players = PLAYERS.map((i) => (settings.players.includes(i) ? readSide(i) : null))
@@ -196,114 +124,56 @@ async function onSave() {
     ...(caught ? { placement: placement.value } : {}),
   })
 }
-
-onMounted(() => {
-  void load()
-})
 </script>
 
 <template>
   <BaseDialog
     :title="`${initial ? 'Edit' : 'Add'} encounter — ${locationName}`"
     width="70rem"
+    confirm
+    confirm-text="Save"
+    @confirm="onSave"
     @close="emit('close')"
   >
-    <form :id="`${uid}-form`" class="flex-col form" @submit.prevent="onSave">
-      <label class="field">
-        <span class="label-strong"
-          >Nickname <span v-if="settings.soulLink" class="muted">(shared)</span></span
-        >
-        <input v-model="nickname" name="nickname" maxlength="12" autocomplete="off" />
-      </label>
+    <label class="field">
+      <span class="label-strong"
+        >Nickname <span v-if="settings.soulLink" class="muted">(shared)</span></span
+      >
+      <input v-model="nickname" class="input" name="nickname" maxlength="12" autocomplete="off" />
+    </label>
 
-      <div class="columns">
-        <fieldset v-for="i in settings.players" :key="i" class="side" :data-player="i">
-          <legend>{{ settings.displayName(i) }}</legend>
+    <div class="columns">
+      <fieldset v-for="i in settings.players" :key="i" class="side" :data-player="i">
+        <legend>{{ settings.displayName(i) }}</legend>
 
-          <div class="field">
-            <label :for="`${uid}-species-${i}`">Pokémon</label>
-            <PokemonCombobox
-              v-model="sides[i].species"
-              :input-id="`${uid}-species-${i}`"
-              :name="`species-${i}`"
-              :suggested="suggestions"
-              :all="allOptions"
-              :loading="suggestionsLoading"
-              :shiny="sides[i].shiny"
-            />
-          </div>
-
-          <div class="pair">
-            <label class="field level">
-              <span>Level</span>
-              <input
-                v-model.number="sides[i].level"
-                :name="`level-${i}`"
-                type="number"
-                min="1"
-                max="100"
-              />
-            </label>
-            <label class="field">
-              <span>Nature</span>
-              <select v-model="sides[i].nature" :name="`nature-${i}`">
-                <option value="">—</option>
-                <option v-for="n in NATURES" :key="n" :value="n">{{ n }}</option>
-              </select>
-            </label>
-          </div>
-
-          <label class="shiny-toggle">
-            <input v-model="sides[i].shiny" type="checkbox" :name="`shiny-${i}`" />
-            <span>Shiny</span>
-          </label>
-        </fieldset>
-      </div>
-      <p v-if="speciesError" class="error">{{ speciesError }}</p>
-      <p v-else-if="suggestionsError" class="muted">{{ suggestionsError }}</p>
-
-      <fieldset class="status">
-        <legend>Status</legend>
-        <div class="toggle">
-          <label v-for="s in STATUSES" :key="s.value" :class="s.value">
-            <input v-model="status" type="radio" name="status" :value="s.value" />
-            {{ s.label }}
-          </label>
-        </div>
+        <PokemonFields
+          v-model="sides[i].draft"
+          :suffix="`-${i}`"
+          :suggested="suggestions"
+          :all="allOptions"
+          :loading="suggestionsLoading"
+        />
       </fieldset>
+    </div>
+    <p v-if="speciesError" class="error">{{ speciesError }}</p>
+    <p v-else-if="suggestionsError" class="muted">{{ suggestionsError }}</p>
 
-      <fieldset v-if="status === 'caught'" class="status placement">
-        <legend>Where</legend>
-        <div class="toggle">
-          <label v-for="p in PLACEMENTS" :key="p.value" :class="p.value">
-            <input
-              v-model="placement"
-              type="radio"
-              name="placement"
-              :value="p.value"
-              :disabled="p.value === 'party' && !!partyReason"
-            />
-            {{ p.label }}
-          </label>
-        </div>
-        <p v-if="partyReason" class="muted party-reason">{{ partyReason }}.</p>
-      </fieldset>
+    <fieldset class="status">
+      <legend>Status</legend>
+      <BaseToggle v-model="status" name="status" :options="STATUSES" />
+    </fieldset>
 
-      <p v-if="formError" class="error" role="alert">{{ formError }}</p>
-    </form>
+    <fieldset v-if="status === 'caught'" class="status placement">
+      <legend>Where</legend>
+      <BaseToggle v-model="placement" name="placement" :options="placements" />
+      <p v-if="partyReason" class="muted party-reason">{{ partyReason }}.</p>
+    </fieldset>
 
-    <template #actions>
-      <BaseButton @click="emit('close')">Cancel</BaseButton>
-      <BaseButton type="submit" :form="`${uid}-form`" variant="primary">Save</BaseButton>
-    </template>
+    <p v-if="formError" class="error" role="alert">{{ formError }}</p>
   </BaseDialog>
 </template>
 
 <style scoped>
-.form {
-  gap: 1rem;
-}
-
 fieldset {
   border: 0;
   padding: 0;
@@ -318,126 +188,8 @@ legend {
   margin-bottom: 0.4rem;
 }
 
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  flex: 1;
-  min-width: 0; /* let inputs and selects shrink inside the player columns */
-}
-
-.field span {
-  font-size: var(--text-sm);
-  opacity: 0.8;
-}
-
-input:not([type='radio'], [type='checkbox']),
-select {
-  padding: 0.4rem 0.6rem;
-  border: 1px solid var(--color-border);
-  border-radius: 6px;
-  background: var(--color-background-soft);
-  color: var(--color-text);
-  font: inherit;
-}
-
 .label-strong {
   font-weight: 600;
-}
-
-/* Segmented toggle: native radios (for keyboard + screen readers), styled as joined buttons. */
-.toggle {
-  display: flex;
-}
-
-.toggle label {
-  flex: 1;
-  position: relative;
-  padding: 0.45rem 0.75rem;
-  border: 1px solid var(--color-border);
-  background: var(--color-background-soft);
-  text-align: center;
-  cursor: pointer;
-  user-select: none;
-}
-
-.toggle label + label {
-  border-left: 0;
-}
-
-.toggle label:first-child {
-  border-radius: 6px 0 0 6px;
-}
-
-.toggle label:last-child {
-  border-radius: 0 6px 6px 0;
-}
-
-.toggle label:hover {
-  background: var(--color-background-mute);
-}
-
-.toggle input {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.toggle label:has(input:checked) {
-  color: #fff;
-  font-weight: 600;
-}
-
-.toggle label.caught:has(input:checked) {
-  background: hsl(150, 60%, 35%);
-}
-
-.toggle label.fainted:has(input:checked) {
-  background: hsl(0, 65%, 48%);
-}
-
-.toggle label.missed:has(input:checked) {
-  background: hsl(0, 0%, 50%);
-}
-
-.toggle label.party:has(input:checked) {
-  background: hsl(150, 60%, 35%);
-}
-
-.toggle label.box:has(input:checked) {
-  background: hsl(210, 25%, 45%);
-}
-
-.toggle label:has(input:disabled) {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.toggle label:has(input:disabled):hover {
-  background: var(--color-background-soft);
-}
-
-.toggle label:has(input:focus-visible) {
-  outline: 2px solid hsla(160, 100%, 37%, 1);
-  outline-offset: 2px;
-  z-index: 1;
-}
-
-.shiny-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  align-self: flex-start;
-  cursor: pointer;
-}
-
-.pair {
-  display: flex;
-  gap: 0.75rem;
-}
-
-.pair .level {
-  flex: 0 0 5.5rem;
 }
 
 /* One column per player (two for a soul link); stack on narrow screens. */

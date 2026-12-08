@@ -89,7 +89,7 @@ describe('RunSettingsDialog', () => {
     const wrapper = mountDialog()
     await wrapper.get('input[name="run-name"]').setValue('Nope')
     await wrapper.get('input[name="soul-link"]').setValue(false)
-    await wrapper.get('button.cancel').trigger('click')
+    await wrapper.get('button.close').trigger('click')
 
     const settings = useSettingsStore()
     expect(settings.runName).toBe('Unova — Black 2 / White 2')

@@ -5,9 +5,7 @@ import { mdiGoogle } from '@mdi/js'
 import { useAuthStore } from '@/stores/auth'
 import { useShareStore } from '@/stores/share'
 
-import BaseButton from '../../base/BaseButton.vue'
 import BaseDialog from '../../base/BaseDialog.vue'
-import BaseIcon from '../../base/BaseIcon.vue'
 
 /** Asks someone signed out to sign in: to edit the shared run they opened, or to share their own. */
 const emit = defineEmits<{ close: [] }>()
@@ -30,45 +28,29 @@ function viewAsGuest() {
 </script>
 
 <template>
-  <BaseDialog title="Sign in" @close="emit('close')">
-    <p v-if="sharedRun" class="note">
+  <!-- Esc on a linked run views it as a guest too: there's nothing else to show. -->
+  <BaseDialog
+    title="Sign in"
+    :close-text="sharedRun ? 'View as guest' : 'Cancel'"
+    confirm
+    :confirm-text="auth.busy ? 'Signing in…' : 'Sign in with Google'"
+    :confirm-icon="mdiGoogle"
+    :confirm-disabled="auth.busy || !auth.ready"
+    @confirm="auth.signIn()"
+    @close="viewAsGuest"
+  >
+    <p v-if="sharedRun" class="hint">
       Sign in with Google to edit and share this run, or view it as a guest (read-only).
     </p>
-    <p v-else class="note">
+    <p v-else class="hint">
       Sign in with Google to share this run. Tracking on this device works without an account.
     </p>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
-
-    <template #actions>
-      <BaseButton v-if="sharedRun" class="view-as-guest" @click="viewAsGuest">
-        View as guest
-      </BaseButton>
-      <BaseButton v-else class="cancel" @click="emit('close')">Cancel</BaseButton>
-      <BaseButton
-        variant="primary"
-        class="sign-in"
-        :disabled="auth.busy || !auth.ready"
-        @click="auth.signIn()"
-      >
-        <BaseIcon :icon="mdiGoogle" />
-        {{ auth.busy ? 'Signing in…' : 'Sign in with Google' }}
-      </BaseButton>
-    </template>
   </BaseDialog>
 </template>
 
 <style scoped>
-.note,
 .error {
   font-size: var(--text-sm);
-}
-
-.note {
-  opacity: 0.8;
-}
-
-.sign-in svg {
-  width: 1.1rem;
-  height: 1.1rem;
 }
 </style>

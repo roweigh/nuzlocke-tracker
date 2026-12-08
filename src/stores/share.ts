@@ -10,7 +10,6 @@ import {
   fromDoc,
   groupChanges,
   isCurrentDoc,
-  isEmpty,
   docLeaves,
   leavesToDoc,
   pathKey,
@@ -23,22 +22,19 @@ import {
   type Leaf,
   type Leaves,
   type Path,
-  type SharedState,
   type Stores,
 } from '@/sync/snapshot'
 import type { User } from '@/sync/auth'
 import { useAttemptsStore } from './attempts'
 import { useAuthStore } from './auth'
 import { useEncountersStore } from './encounters'
+import { clearOwnRun, hasOwnRun } from './ownTracker'
 import { useProgressStore } from './progress'
 import { useSettingsStore } from './settings'
+import { currentRun, RUN_PARAM, setRunParam } from './trackerStorage'
 
-/** The shared run this browser is connected to (reconnects on reload). */
+/** The shared run this tab has opened (sessionStorage): reloading reconnects without asking again. */
 export const SHARE_KEY = 'nuzlocke-tracker:share'
-/** This browser's own data, set aside while in someone else's shared run. */
-export const BACKUP_KEY = 'nuzlocke-tracker:backup'
-/** The link's query parameter: `?run=<id>`. */
-export const RUN_PARAM = 'run'
 
 export const SHARE_ID_LENGTH = 20
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
@@ -64,29 +60,23 @@ export const isShareId = (id: string) => new RegExp(`^[A-Za-z0-9]{${SHARE_ID_LEN
 /** `offline`: connected before, but saving failed; unsaved edits are retried. */
 export type ShareStatus = 'off' | 'connecting' | 'live' | 'offline' | 'error'
 
-function storageGet(key: string) {
+/** The run this tab had open, if the address bar still says so. */
+function openedRun(): string | null {
   try {
-    return localStorage.getItem(key)
+    const id = sessionStorage.getItem(SHARE_KEY)
+    return id === currentRun() ? id : null
   } catch {
     return null
   }
 }
 
-function storageSet(key: string, value: string | null) {
+function rememberRun(id: string | null) {
   try {
-    if (value === null) localStorage.removeItem(key)
-    else localStorage.setItem(key, value)
+    if (id === null) sessionStorage.removeItem(SHARE_KEY)
+    else sessionStorage.setItem(SHARE_KEY, id)
   } catch {
-    // Storage blocked: sharing still works for this session.
+    // Storage blocked: sharing still works until the page is reloaded.
   }
-}
-
-/** Shows (or removes) `?run=<id>` in the address bar without reloading. */
-function setRunParam(id: string | null) {
-  const url = new URL(window.location.href)
-  if (id) url.searchParams.set(RUN_PARAM, id)
-  else url.searchParams.delete(RUN_PARAM)
-  window.history.replaceState(window.history.state, '', url)
 }
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -137,10 +127,9 @@ export const useShareStore = defineStore('share', () => {
     progress: useProgressStore(),
   }
 
-  const shareId = ref<string | null>(storageGet(SHARE_KEY))
+  const shareId = ref<string | null>(openedRun())
   const status = ref<ShareStatus>('off')
   const error = ref<string | null>(null)
-  const hasBackup = ref(storageGet(BACKUP_KEY) !== null)
   /** How many edited groups aren't saved yet. */
   const unsaved = ref(0)
   /** Edits that were refused because someone else changed the same thing first. */
@@ -201,7 +190,33 @@ export const useShareStore = defineStore('share', () => {
   function setShareId(id: string | null) {
     shareId.value = id
     owner.value = null
-    storageSet(SHARE_KEY, id)
+    rememberRun(id)
+  }
+
+  /** Back to this browser's own tracker. */
+  function showOwnRun() {
+    setShareId(null)
+    setRunParam(null)
+    stores.settings.reload()
+    stores.attempts.reload()
+    stores.encounters.reload()
+    stores.progress.reload()
+  }
+
+  /**
+   * Closes the shared run: back to the own tracker, or if that's empty, keeps the run's current
+   * state as the own tracker. Returns whether it kept a copy.
+   */
+  function closeRun(): boolean {
+    if (hasOwnRun()) {
+      showOwnRun()
+      return false
+    }
+    const copy = capture(stores)
+    setShareId(null)
+    setRunParam(null)
+    apply(stores, copy) // replaced, so the stores save it: now as the own tracker
+    return true
   }
 
   function reset() {
@@ -392,7 +407,7 @@ export const useShareStore = defineStore('share', () => {
     }
   }
 
-  /** Uploads this tracker as a new shared run and connects to it. */
+  /** Moves this tracker online as a new shared run and connects to it. */
   async function start(): Promise<void> {
     if (!syncConfigured) return fail("Sharing isn't set up on this site.")
     const user = await signedIn(start)
@@ -413,21 +428,21 @@ export const useShareStore = defineStore('share', () => {
     setShareId(id)
     owner.value = user.uid
     setRunParam(id)
+    clearOwnRun()
     await connect(id, () => {
-      setShareId(null)
-      setRunParam(null)
+      closeRun()
       fail('The shared run was removed.')
     })
   }
 
-  /** Joins someone's shared run (from a link), setting this browser's own data aside. */
+  /** Joins someone's shared run (from a link). This browser's own tracker is kept apart. */
   async function join(id: string): Promise<void> {
     if (!syncConfigured) {
-      setRunParam(null)
+      showOwnRun()
       return fail("Sharing isn't set up on this site, so the shared run can't be opened.")
     }
     if (!isShareId(id)) {
-      setRunParam(null)
+      showOwnRun()
       return fail('That share link is invalid.')
     }
     if (shareId.value === id) return resume()
@@ -444,7 +459,7 @@ export const useShareStore = defineStore('share', () => {
       remote = await getRemote()
       await remote.join(id, user.uid, user.name)
     } catch (e) {
-      setRunParam(null)
+      showOwnRun()
       const denied = code(e) === 'permission-denied' || code(e) === 'not-found'
       return fail(
         denied
@@ -468,32 +483,17 @@ export const useShareStore = defineStore('share', () => {
     await enter(id)
   }
 
-  /** Opens a shared run on this device, setting this browser's own data aside. */
+  /** Opens a shared run in this tab. */
   async function enter(id: string): Promise<void> {
-    // Keep our own data (not another shared run's) to restore on leaving.
-    let backedUp = false
-    if (!shareId.value && !hasBackup.value) {
-      const own = capture(stores)
-      if (!isEmpty(own)) {
-        storageSet(BACKUP_KEY, JSON.stringify(own))
-        hasBackup.value = backedUp = true
-      }
-    }
     setShareId(id)
     setRunParam(id)
     await connect(id, () => {
-      // No such run: nothing was replaced, so just undo the join.
-      setShareId(null)
-      setRunParam(null)
-      if (backedUp) {
-        storageSet(BACKUP_KEY, null)
-        hasBackup.value = false
-      }
+      showOwnRun()
       fail("This shared run doesn't exist.")
     })
   }
 
-  /** Reconnects to the run this browser was in (after a reload). */
+  /** Reconnects to the run this tab was in (after a reload). */
   async function resume(): Promise<void> {
     const id = shareId.value
     if (!id) return
@@ -503,20 +503,18 @@ export const useShareStore = defineStore('share', () => {
     // Signed out: carry on as a guest (read-only).
     if (auth.user) await becomeMember(id, auth.user)
     await connect(id, () => {
-      setShareId(null)
-      setRunParam(null)
-      fail('The shared run no longer exists. Your copy of it is kept here.')
+      const kept = closeRun()
+      fail(`The shared run no longer exists.${kept ? ' Your copy of it is kept here.' : ''}`)
     })
   }
 
   /**
-   * Stops sharing on this device. Our own data comes back if it was set aside when joining;
-   * otherwise the shared run's current state stays as a local copy.
+   * Stops sharing on this device. Our own tracker comes back; if there's nothing in it, the shared
+   * run's current state stays as a local copy.
    */
   function leave() {
     reset()
-    setShareId(null)
-    setRunParam(null)
+    if (shareId.value) closeRun()
     status.value = 'off'
     error.value = null
     conflicts.value = []
@@ -524,16 +522,6 @@ export const useShareStore = defineStore('share', () => {
     needsSignIn.value = false
     pendingRunId.value = null
     pending = null
-    const backup = storageGet(BACKUP_KEY)
-    if (backup !== null) {
-      try {
-        apply(stores, JSON.parse(backup) as SharedState)
-      } catch {
-        // Unreadable backup: keep the current data.
-      }
-      storageSet(BACKUP_KEY, null)
-      hasBackup.value = false
-    }
   }
 
   /**
@@ -598,11 +586,10 @@ export const useShareStore = defineStore('share', () => {
     conflicts.value = []
   }
 
-  /** On startup: join a `?run=` link, or reconnect to the run we were in. */
+  /** On startup: opens the run in a `?run=` link. Without one, this is the own tracker. */
   async function init(): Promise<void> {
-    const param = new URLSearchParams(window.location.search).get(RUN_PARAM)
-    if (param && param !== shareId.value) return join(param)
-    if (shareId.value) return resume()
+    const id = currentRun()
+    if (id) return join(id) // reconnects if this tab was already in it
   }
 
   // Every local change is checked against the server's version; what differs is saved. A snapshot
@@ -614,7 +601,7 @@ export const useShareStore = defineStore('share', () => {
     shareId,
     status,
     error,
-    hasBackup,
+    hasOwnRun,
     unsaved,
     conflicts,
     members,

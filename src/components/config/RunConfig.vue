@@ -14,6 +14,8 @@ import ShareDialog from './dialog/ShareDialog.vue'
 import SignInDialog from './dialog/SignInDialog.vue'
 import TeamSuggestDialog from './dialog/TeamSuggestDialog.vue'
 
+const emit = defineEmits<{ scrollToNextCap: [] }>()
+
 const auth = useAuthStore()
 const progress = useProgressStore()
 const settings = useSettingsStore()
@@ -75,16 +77,19 @@ const nextCapTitle = computed(() => {
 <template>
   <div class="title-row">
     <h2 class="run-name">{{ settings.runName }}</h2>
-    <span
+    <button
       v-if="progress.nextCap"
+      type="button"
       class="next-cap"
       :class="{ 'no-type': settings.randomized }"
       :style="{ '--type': TYPE_COLORS[progress.nextCap.specialty] ?? '#888' }"
       :title="nextCapTitle"
-      aria-live="polite"
+      @click="emit('scrollToNextCap')"
     >
-      Next cap · Lv {{ progress.nextCap.level }} · {{ progress.nextCap.name }}
-    </span>
+      <span aria-live="polite">
+        Next cap · Lv {{ progress.nextCap.level }} · {{ progress.nextCap.name }}
+      </span>
+    </button>
     <span v-else class="next-cap done" aria-live="polite">All caps cleared</span>
     <button
       v-if="share.shareId"
@@ -165,9 +170,21 @@ h2 {
   padding: 0.15rem 0.6rem;
   border: 1px solid hsl(38, 95%, 50%);
   border-radius: 999px;
+  background: transparent;
+  color: var(--color-text);
+  font-family: inherit;
   font-size: var(--text-sm);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+
+/* Click to scroll to the boss. */
+button.next-cap {
+  cursor: pointer;
+}
+
+button.next-cap:hover {
+  background: var(--color-background-mute);
 }
 
 /* Dot in the boss's type colour. */

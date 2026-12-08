@@ -202,7 +202,7 @@ describe('CurrentParty', () => {
       await pairs[0]!.trigger('click')
 
       vi.setSystemTime(5000) // later than the seeded party (fake timers)
-      await confirm.trigger('click')
+      await dialog.get('form').trigger('submit')
       expect(wrapper.findComponent(BoxPickerDialog).exists()).toBe(false)
       expect(store.partyMembers.map((m) => m.slug).slice(-2)).toEqual([
         'unova-route-5',
@@ -235,7 +235,7 @@ describe('CurrentParty', () => {
       await wrapper.get('.slot.empty .clickable').trigger('click')
       const dialog = wrapper.getComponent(BoxPickerDialog)
       await dialog.get('button.pair').trigger('click')
-      await dialog.get('button.cancel').trigger('click')
+      await dialog.get('button.close').trigger('click')
 
       expect(wrapper.findComponent(BoxPickerDialog).exists()).toBe(false)
       expect(useEncountersStore().get('unova-route-4')?.placement).toBe('box')
@@ -248,7 +248,7 @@ describe('CurrentParty', () => {
       const dialog = wrapper.getComponent(BoxPickerDialog)
       expect(dialog.text()).toContain('No Pokémon in the box.')
       expect(dialog.find('button.confirm').exists()).toBe(false)
-      await dialog.get('button.cancel').trigger('click')
+      await dialog.get('button.close').trigger('click')
       expect(wrapper.findComponent(BoxPickerDialog).exists()).toBe(false)
     })
   })

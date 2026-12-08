@@ -2,7 +2,6 @@
 import { formatSlug } from '@/api/pokeapi'
 import type { Encounter } from '@/stores/encounters'
 import { useSettingsStore } from '@/stores/settings'
-import BaseButton from '../../base/BaseButton.vue'
 import BaseDialog from '../../base/BaseDialog.vue'
 import PokemonSprite from '../../PokemonSprite.vue'
 
@@ -26,7 +25,7 @@ function label(i: 0 | 1): string {
 </script>
 
 <template>
-  <BaseDialog title="Who fainted?" width="26rem" @close="emit('close')">
+  <BaseDialog title="Who fainted?" width="26rem" close-text="Cancel" @close="emit('close')">
     <p class="hint">In a soul link both go down — but who actually fell?</p>
 
     <div class="choices">
@@ -53,19 +52,10 @@ function label(i: 0 | 1): string {
     <button type="button" class="choice shared" @click="emit('pick', 'shared')">
       It was a shared responsibility 🤝
     </button>
-
-    <template #actions>
-      <BaseButton class="cancel" @click="emit('close')">Cancel</BaseButton>
-    </template>
   </BaseDialog>
 </template>
 
 <style scoped>
-.hint {
-  font-size: var(--text-sm);
-  opacity: 0.7;
-}
-
 .choices {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -92,7 +82,7 @@ function label(i: 0 | 1): string {
 }
 
 .choice:focus-visible {
-  outline: 2px solid hsla(160, 100%, 37%, 1);
+  outline: 2px solid var(--color-accent);
   outline-offset: -2px;
 }
 

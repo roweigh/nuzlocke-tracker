@@ -1,18 +1,14 @@
 <script setup lang="ts">
-import { computed, ref, useId } from 'vue'
+import { computed, ref } from 'vue'
 import { useEncountersStore } from '@/stores/encounters'
 import { useSettingsStore } from '@/stores/settings'
-import BaseButton from '../../base/BaseButton.vue'
 import BaseDialog from '../../base/BaseDialog.vue'
 
-/** Run settings: soul link on/off, run name and player names. Changes apply on Save. */
-const emit = defineEmits<{ close: [] }>()
-
 const settings = useSettingsStore()
-const uid = useId()
 const encounters = useEncountersStore()
 
-// Draft (applied on Save, discarded on Cancel).
+const emit = defineEmits<{ close: [] }>()
+
 const soulLink = ref(settings.soulLink)
 const randomized = ref(settings.randomized)
 const runName = ref(settings.runName)
@@ -22,8 +18,11 @@ const nameMissing = computed(() => !runName.value.trim())
 
 function onSave() {
   if (nameMissing.value) return
-  const turningOff = settings.soulLink && !soulLink.value
-  if (turningOff && encounters.playerTwoCount > 0) {
+
+  const p2HasEncounters = encounters.playerTwoCount > 0
+  const removeP2 = settings.soulLink && !soulLink.value
+
+  if (removeP2 && p2HasEncounters) {
     const n = encounters.playerTwoCount
     const ok = window.confirm(
       `Turning off Soul Link removes ${settings.displayName(1)}'s Pokémon from ${n} ` +
@@ -31,97 +30,73 @@ function onSave() {
     )
     if (!ok) return
   }
+
   settings.runName = runName.value.trim()
   settings.playerNames = [names.value[0], names.value[1]]
   settings.soulLink = soulLink.value
   settings.randomized = randomized.value
-  if (turningOff) encounters.clearPlayerTwo()
+  if (removeP2) {
+    encounters.clearPlayerTwo()
+  }
   emit('close')
 }
 </script>
 
 <template>
-  <BaseDialog title="Run settings" width="26rem" @close="emit('close')">
-    <form :id="`${uid}-form`" class="flex-col form" @submit.prevent="onSave">
-      <label class="switch-row">
-        <span class="switch-text">
-          <span class="label-strong">Soul Link</span>
-          <span class="muted">Two players, linked encounters</span>
-        </span>
-        <input v-model="soulLink" type="checkbox" name="soul-link" class="switch" role="switch" />
-      </label>
+  <BaseDialog
+    title="Run settings"
+    width="26rem"
+    confirm
+    confirm-text="Save"
+    :confirm-disabled="nameMissing"
+    @confirm="onSave"
+    @close="emit('close')"
+  >
+    <label class="switch-row">
+      <span class="switch-text">
+        <span class="label-strong">Soul Link</span>
+        <span class="muted">Two players, linked encounters</span>
+      </span>
+      <input v-model="soulLink" type="checkbox" name="soul-link" class="switch" role="switch" />
+    </label>
 
-      <label class="switch-row">
-        <span class="switch-text">
-          <span class="label-strong">Randomized</span>
-          <span class="muted">Hides boss teams and the Pokémon found at each location</span>
-        </span>
-        <input
-          v-model="randomized"
-          type="checkbox"
-          name="randomized"
-          class="switch"
-          role="switch"
-        />
-      </label>
+    <label class="switch-row">
+      <span class="switch-text">
+        <span class="label-strong">Randomized</span>
+        <span class="muted">Hides boss teams and the Pokémon found at each location</span>
+      </span>
+      <input v-model="randomized" type="checkbox" name="randomized" class="switch" role="switch" />
+    </label>
 
+    <label class="field">
+      <span>Run name</span>
+      <input
+        v-model="runName"
+        class="input"
+        name="run-name"
+        required
+        maxlength="60"
+        autocomplete="off"
+      />
+      <span v-if="nameMissing" class="error">Name your run.</span>
+    </label>
+
+    <div class="players">
       <label class="field">
-        <span>Run name</span>
-        <input v-model="runName" name="run-name" required maxlength="60" autocomplete="off" />
-        <span v-if="nameMissing" class="hint">Name your run.</span>
+        <span>Player 1</span>
+        <input v-model="names[0]" class="input" name="player-0" maxlength="20" autocomplete="off" />
       </label>
-
-      <div class="players">
-        <label class="field">
-          <span>Player 1</span>
-          <input v-model="names[0]" name="player-0" maxlength="20" autocomplete="off" />
-        </label>
-        <label v-if="soulLink" class="field">
-          <span>Player 2</span>
-          <input v-model="names[1]" name="player-1" maxlength="20" autocomplete="off" />
-        </label>
-      </div>
-    </form>
-
-    <template #actions>
-      <BaseButton class="cancel" @click="emit('close')">Cancel</BaseButton>
-      <BaseButton type="submit" :form="`${uid}-form`" variant="primary" :disabled="nameMissing">
-        Save
-      </BaseButton>
-    </template>
+      <label v-if="soulLink" class="field">
+        <span>Player 2</span>
+        <input v-model="names[1]" class="input" name="player-1" maxlength="20" autocomplete="off" />
+      </label>
+    </div>
   </BaseDialog>
 </template>
 
 <style scoped>
-.form {
-  gap: 1rem;
-}
-
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  flex: 1;
-  min-width: 0;
-}
-
-.field > span:first-child {
+.error {
   font-size: var(--text-sm);
-  opacity: 0.8;
-}
-
-input:not([type='checkbox']) {
-  padding: 0.4rem 0.6rem;
-  border: 1px solid var(--color-border);
-  border-radius: 6px;
-  background: var(--color-background-soft);
-  color: var(--color-text);
-  font: inherit;
-}
-
-.hint {
-  font-size: var(--text-sm);
-  color: #d33;
 }
 
 .players {
@@ -145,11 +120,6 @@ input:not([type='checkbox']) {
 
 .label-strong {
   font-weight: 600;
-}
-
-.muted {
-  font-size: var(--text-sm);
-  opacity: 0.65;
 }
 
 /* Checkbox styled as a switch. */
@@ -179,7 +149,7 @@ input:not([type='checkbox']) {
 }
 
 .switch:checked {
-  background: hsla(160, 100%, 30%, 1);
+  background: var(--color-primary);
 }
 
 .switch:checked::after {
@@ -187,7 +157,7 @@ input:not([type='checkbox']) {
 }
 
 .switch:focus-visible {
-  outline: 2px solid hsla(160, 100%, 37%, 1);
+  outline: 2px solid var(--color-accent);
   outline-offset: 2px;
 }
 </style>

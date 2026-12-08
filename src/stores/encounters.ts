@@ -3,6 +3,7 @@ import { acceptHMRUpdate, defineStore } from 'pinia'
 import { getPokemonTypes } from '@/api/pokeapi'
 import { useSettingsStore } from './settings'
 import { FIRST_ATTEMPT_ID, useAttemptsStore } from './attempts'
+import { currentRun, readSaved, writeSaved } from './trackerStorage'
 
 export type EncounterStatus = 'caught' | 'fainted' | 'missed'
 
@@ -98,9 +99,10 @@ export function parseAllEncounters(parsed: unknown): Record<string, Encounters> 
 
 function load(): Record<string, Encounters> {
   try {
-    localStorage.removeItem(LEGACY_STORAGE_KEY)
-    const raw = localStorage.getItem(ATTEMPTS_STORAGE_KEY)
+    const raw = readSaved(ATTEMPTS_STORAGE_KEY)
     if (raw) return parseAllEncounters(JSON.parse(raw))
+    if (currentRun()) return {} // a shared run: the older data below is the own tracker's
+    localStorage.removeItem(LEGACY_STORAGE_KEY)
     // Older single-attempt data becomes the first attempt.
     const old = localStorage.getItem(STORAGE_KEY)
     if (!old) return {}
@@ -113,7 +115,7 @@ function load(): Record<string, Encounters> {
 
 /**
  * One soul-link encounter per location (keyed by PokéAPI location slug), per attempt. Everything
- * here reads and writes the selected attempt (see the attempts store). Saved to localStorage.
+ * here reads and writes the selected attempt (see the attempts store). Saved on this device.
  */
 export const useEncountersStore = defineStore('encounters', () => {
   const attempts = useAttemptsStore()
@@ -148,7 +150,7 @@ export const useEncountersStore = defineStore('encounters', () => {
     all,
     (value) => {
       try {
-        localStorage.setItem(ATTEMPTS_STORAGE_KEY, JSON.stringify(value))
+        writeSaved(ATTEMPTS_STORAGE_KEY, JSON.stringify(value))
       } catch {
         // Storage full or blocked (private mode) — keep working in memory.
       }
@@ -162,6 +164,9 @@ export const useEncountersStore = defineStore('encounters', () => {
     for (const a of attempts.attempts) copy[a.id] ??= {}
     all.value = copy
   }
+
+  /** Loads the saved encounters again (call after reloading the attempts). */
+  const reload = () => replaceAll(load())
 
   function get(slug: string): Encounter | undefined {
     return encounters.value[slug]
@@ -341,6 +346,7 @@ export const useEncountersStore = defineStore('encounters', () => {
   return {
     all,
     replaceAll,
+    reload,
     encounters,
     get,
     save,

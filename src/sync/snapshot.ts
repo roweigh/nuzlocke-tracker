@@ -53,7 +53,7 @@ export function apply({ settings, attempts, encounters, progress }: Stores, data
 }
 
 /** True when there's nothing worth keeping: no encounters and no beaten bosses in any run. */
-export function isEmpty(state: SharedState): boolean {
+export function isEmpty(state: Pick<SharedState, 'encounters' | 'progress'>): boolean {
   return (
     Object.values(state.encounters).every((byLocation) => !Object.keys(byLocation).length) &&
     Object.values(state.progress).every((beaten) => !beaten.length)

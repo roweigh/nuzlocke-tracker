@@ -5,6 +5,7 @@ import { useAttemptsStore } from '@/stores/attempts'
 import { useEncountersStore } from '@/stores/encounters'
 import { useSettingsStore } from '@/stores/settings'
 import BaseDialog from '../../base/BaseDialog.vue'
+import BaseToggle from '../../base/BaseToggle.vue'
 
 /**
  * Stats: encounters by status, blunders per player, and % alive of caught. A toggle switches
@@ -70,6 +71,11 @@ const blunderRows = computed(() => {
   ])
 })
 
+const sections = computed(() => [
+  { key: 'encounters', rows: encounterRows.value },
+  ...(blunderRows.value.length ? [{ key: 'blunders', rows: blunderRows.value }] : []),
+])
+
 const alivePercent = computed(() =>
   stats.value.aliveOfCaught === null ? null : Math.round(stats.value.aliveOfCaught * 100),
 )
@@ -80,43 +86,21 @@ const pct = (r: Row) => (r.max ? (r.value / r.max) * 100 : 0)
 <template>
   <BaseDialog title="Stats" width="26rem" @close="emit('close')">
     <!-- This run / all runs -->
-    <div class="scope" role="radiogroup" aria-label="Stats for">
-      <label v-for="s in scopes" :key="s.value" :class="{ checked: scope === s.value }">
-        <input v-model="scope" type="radio" name="scope" :value="s.value" />
-        {{ s.label }}
-      </label>
-    </div>
+    <BaseToggle v-model="scope" name="scope" label="Stats for" :options="scopes" small />
 
     <p v-if="!stats.total" class="empty">No encounters yet.</p>
 
     <template v-else>
-      <section class="section" data-section="encounters">
-        <h4>
+      <section v-for="s in sections" :key="s.key" class="section" :data-section="s.key">
+        <h4 v-if="s.key === 'encounters'">
           <strong>{{ stats.total }}</strong>
           {{ stats.total === 1 ? 'encounter' : 'encounters' }}
           <span v-if="scope === 'all'" class="runs">
             across {{ runCount }} {{ runCount === 1 ? 'run' : 'runs' }}
           </span>
         </h4>
-        <div v-for="r in encounterRows" :key="r.key" class="row" :class="r.tone" :data-stat="r.key">
-          <span class="label">{{ r.label }}</span>
-          <span
-            class="bar"
-            role="progressbar"
-            :aria-label="`${r.label} ${r.value} of ${r.max}`"
-            :aria-valuenow="r.value"
-            aria-valuemin="0"
-            :aria-valuemax="r.max"
-          >
-            <span class="fill" :style="{ width: `${pct(r)}%` }" />
-          </span>
-          <span class="value">{{ r.value }}</span>
-        </div>
-      </section>
-
-      <section v-if="blunderRows.length" class="section" data-section="blunders">
-        <h4>Blunders</h4>
-        <div v-for="r in blunderRows" :key="r.key" class="row" :class="r.tone" :data-stat="r.key">
+        <h4 v-else>Blunders</h4>
+        <div v-for="r in s.rows" :key="r.key" class="row" :class="r.tone" :data-stat="r.key">
           <span class="label">{{ r.label }}</span>
           <span
             class="bar"
@@ -140,52 +124,6 @@ const pct = (r: Row) => (r.max ? (r.value / r.max) * 100 : 0)
 </template>
 
 <style scoped>
-/* Segmented toggle: this run / all runs. */
-.scope {
-  display: flex;
-}
-
-.scope label {
-  flex: 1;
-  position: relative;
-  padding: 0.35rem 0.75rem;
-  border: 1px solid var(--color-border);
-  background: var(--color-background-soft);
-  font-size: var(--text-sm);
-  text-align: center;
-  cursor: pointer;
-  user-select: none;
-}
-
-.scope label + label {
-  border-left: 0;
-}
-
-.scope label:first-child {
-  border-radius: 6px 0 0 6px;
-}
-
-.scope label:last-child {
-  border-radius: 0 6px 6px 0;
-}
-
-.scope label.checked {
-  background: hsla(160, 100%, 30%, 1);
-  color: #fff;
-  font-weight: 600;
-}
-
-.scope label:has(input:focus-visible) {
-  outline: 2px solid hsla(160, 100%, 37%, 1);
-  outline-offset: 2px;
-}
-
-.scope input {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
-}
-
 .runs {
   font-weight: 400;
   opacity: 0.7;

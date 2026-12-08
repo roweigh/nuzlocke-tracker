@@ -1,5 +1,6 @@
 import { computed, ref, watch } from 'vue'
 import { acceptHMRUpdate, defineStore } from 'pinia'
+import { readSaved, writeSaved } from './trackerStorage'
 
 export const SETTINGS_KEY = 'nuzlocke-tracker:settings'
 
@@ -30,7 +31,7 @@ const defaults = (): Settings => ({
 
 function load(): Settings {
   try {
-    const raw = localStorage.getItem(SETTINGS_KEY)
+    const raw = readSaved(SETTINGS_KEY)
     return parseSettings(raw ? JSON.parse(raw) : {})
   } catch {
     return defaults()
@@ -64,7 +65,7 @@ export function parseSettings(value: unknown): Settings {
   }
 }
 
-/** Run settings (name, soul link, player names), saved to localStorage. */
+/** Run settings (name, soul link, player names), saved on this device. */
 export const useSettingsStore = defineStore('settings', () => {
   const initial = load()
   const playerNames = ref<[string, string]>(initial.playerNames)
@@ -77,7 +78,7 @@ export const useSettingsStore = defineStore('settings', () => {
     [playerNames, soulLink, randomized, teamRanking, runName],
     () => {
       try {
-        localStorage.setItem(
+        writeSaved(
           SETTINGS_KEY,
           JSON.stringify({
             playerNames: playerNames.value,
@@ -111,7 +112,20 @@ export const useSettingsStore = defineStore('settings', () => {
     runName.value = next.runName
   }
 
-  return { playerNames, soulLink, randomized, teamRanking, runName, players, displayName, replace }
+  /** Loads the saved settings again (after switching between the own tracker and a shared run). */
+  const reload = () => replace(load())
+
+  return {
+    playerNames,
+    soulLink,
+    randomized,
+    teamRanking,
+    runName,
+    players,
+    displayName,
+    replace,
+    reload,
+  }
 })
 
 // Hot-reload this store in dev (otherwise new actions only appear after a full page reload).

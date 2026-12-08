@@ -19,3 +19,34 @@
   opacity: 0.6;
   font-size: var(--text-sm);
 }
+
+/* Smaller explanatory text. */
+.hint {
+  font-size: var(--text-sm);
+  opacity: 0.8;
+}
+
+/* A form field: its label above its input. */
+.field {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0; /* let inputs and selects shrink inside columns */
+}
+
+.field > label,
+.field > span:first-child {
+  font-size: var(--text-sm);
+  opacity: 0.8;
+}
+
+/* Text inputs and selects. */
+.input {
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-background-soft);
+  color: var(--color-text);
+  font: inherit;
+}

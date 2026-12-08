@@ -2,6 +2,7 @@ import { computed, ref, watch } from 'vue'
 import { acceptHMRUpdate, defineStore } from 'pinia'
 import { B2W2_LEVEL_CAPS } from '@/data/progression/b2w2LevelCaps'
 import { FIRST_ATTEMPT_ID, useAttemptsStore } from './attempts'
+import { currentRun, readSaved, writeSaved } from './trackerStorage'
 
 /** Beaten bosses for every attempt: { [attemptId]: bossId[] }. */
 export const PROGRESS_ATTEMPTS_KEY = 'nuzlocke-tracker:b2w2:soul-link:progress-attempts'
@@ -19,8 +20,9 @@ export function parseAllProgress(parsed: unknown): Record<string, string[]> {
 
 function load(): Record<string, string[]> {
   try {
-    const raw = localStorage.getItem(PROGRESS_ATTEMPTS_KEY)
+    const raw = readSaved(PROGRESS_ATTEMPTS_KEY)
     if (raw) return parseAllProgress(JSON.parse(raw))
+    if (currentRun()) return {} // a shared run: the older data below is the own tracker's
     const old = localStorage.getItem(PROGRESS_KEY)
     if (!old) return {}
     localStorage.removeItem(PROGRESS_KEY)
@@ -32,7 +34,7 @@ function load(): Record<string, string[]> {
 
 /**
  * Which bosses (gym leaders, Elite Four, Champion) have been beaten, per attempt. Everything here
- * reads and writes the selected attempt. Saved to localStorage.
+ * reads and writes the selected attempt. Saved on this device.
  */
 export const useProgressStore = defineStore('progress', () => {
   const attempts = useAttemptsStore()
@@ -42,7 +44,7 @@ export const useProgressStore = defineStore('progress', () => {
     all,
     (value) => {
       try {
-        localStorage.setItem(PROGRESS_ATTEMPTS_KEY, JSON.stringify(value))
+        writeSaved(PROGRESS_ATTEMPTS_KEY, JSON.stringify(value))
       } catch {
         // Storage full or blocked — keep working in memory.
       }
@@ -77,7 +79,10 @@ export const useProgressStore = defineStore('progress', () => {
     all.value = { ...next }
   }
 
-  return { all, replaceAll, beaten, isBeaten, toggle, nextCap }
+  /** Loads the saved progress again (after switching between the own tracker and a shared run). */
+  const reload = () => replaceAll(load())
+
+  return { all, replaceAll, reload, beaten, isBeaten, toggle, nextCap }
 })
 
 // Hot-reload this store in dev (otherwise new actions only appear after a full page reload).

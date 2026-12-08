@@ -42,10 +42,10 @@ describe('SignInDialog', () => {
     const wrapper = await mountDialog()
 
     expect(actions(wrapper)).toEqual(['Cancel', 'Sign in with Google'])
-    await wrapper.get('button.sign-in').trigger('click')
+    await wrapper.get('form').trigger('submit')
     await flushPromises()
     expect(signIn).toHaveBeenCalledOnce()
-    await wrapper.get('button.cancel').trigger('click')
+    await wrapper.get('button.close').trigger('click')
     expect(wrapper.emitted('close')).toHaveLength(1)
   })
 
@@ -56,7 +56,18 @@ describe('SignInDialog', () => {
     const wrapper = await mountDialog()
 
     expect(actions(wrapper)).toEqual(['View as guest', 'Sign in with Google'])
-    await wrapper.get('button.view-as-guest').trigger('click')
+    await wrapper.get('button.close').trigger('click')
+    expect(viewAsGuest).toHaveBeenCalledOnce()
+    expect(wrapper.emitted('close')).toHaveLength(1)
+  })
+
+  it('views a linked run as a guest on Esc too', async () => {
+    const share = useShareStore()
+    share.pendingRunId = 'B'.repeat(20)
+    const viewAsGuest = vi.spyOn(share, 'viewAsGuest').mockResolvedValue()
+    const wrapper = await mountDialog()
+
+    wrapper.get('dialog').element.close() // what the browser does on Esc
     expect(viewAsGuest).toHaveBeenCalledOnce()
     expect(wrapper.emitted('close')).toHaveLength(1)
   })
@@ -72,7 +83,7 @@ describe('SignInDialog', () => {
     expect(wrapper.find('input.link').exists()).toBe(false)
     expect(wrapper.find('button.leave').exists()).toBe(false)
     // Already viewing: just closes.
-    await wrapper.get('button.view-as-guest').trigger('click')
+    await wrapper.get('button.close').trigger('click')
     expect(viewAsGuest).not.toHaveBeenCalled()
     expect(wrapper.emitted('close')).toHaveLength(1)
   })
@@ -80,7 +91,7 @@ describe('SignInDialog', () => {
   it('shows why signing in failed', async () => {
     signIn.mockRejectedValue(new Error('no network'))
     const wrapper = await mountDialog()
-    await wrapper.get('button.sign-in').trigger('click')
+    await wrapper.get('form').trigger('submit')
     await flushPromises()
     expect(wrapper.get('[role="alert"]').text()).toContain('no network')
   })

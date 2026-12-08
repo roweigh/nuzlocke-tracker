@@ -1,5 +1,6 @@
 import { computed, ref, watch } from 'vue'
 import { acceptHMRUpdate, defineStore } from 'pinia'
+import { readSaved, writeSaved } from './trackerStorage'
 
 export const ATTEMPTS_KEY = 'nuzlocke-tracker:b2w2:attempts'
 
@@ -35,7 +36,7 @@ export function parseAttempts(value: unknown): Attempt[] {
 
 function load(): Saved {
   try {
-    const parsed = JSON.parse(localStorage.getItem(ATTEMPTS_KEY) ?? 'null') as Partial<Saved> | null
+    const parsed = JSON.parse(readSaved(ATTEMPTS_KEY) ?? 'null') as Partial<Saved> | null
     const attempts = parseAttempts(parsed?.attempts)
     if (!attempts.length) return defaults()
     const activeId = attempts.some((a) => a.id === parsed?.activeId)
@@ -47,7 +48,7 @@ function load(): Saved {
   }
 }
 
-/** The run's attempts ("Run 1", "Run 2", …) and which one is selected. Saved to localStorage. */
+/** The run's attempts ("Run 1", "Run 2", …) and which one is selected. Saved on this device. */
 export const useAttemptsStore = defineStore('attempts', () => {
   const initial = load()
   const attempts = ref<Attempt[]>(initial.attempts)
@@ -57,7 +58,7 @@ export const useAttemptsStore = defineStore('attempts', () => {
     [attempts, activeId],
     () => {
       try {
-        localStorage.setItem(
+        writeSaved(
           ATTEMPTS_KEY,
           JSON.stringify({ attempts: attempts.value, activeId: activeId.value }),
         )
@@ -108,7 +109,14 @@ export const useAttemptsStore = defineStore('attempts', () => {
     if (!list.some((a) => a.id === activeId.value)) activeId.value = list[0]!.id
   }
 
-  return { attempts, activeId, active, select, add, remove, replace }
+  /** Loads the saved attempts again (after switching between the own tracker and a shared run). */
+  function reload() {
+    const saved = load()
+    attempts.value = saved.attempts
+    activeId.value = saved.activeId
+  }
+
+  return { attempts, activeId, active, select, add, remove, replace, reload }
 })
 
 // Hot-reload this store in dev (otherwise new actions only appear after a full page reload).

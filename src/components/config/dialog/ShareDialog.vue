@@ -40,8 +40,8 @@ function selectAll(event: Event) {
 }
 
 function leave() {
-  const message = share.hasBackup
-    ? 'Leave the shared run? Your own data from before you joined will be restored.'
+  const message = share.hasOwnRun()
+    ? 'Leave the shared run? This goes back to your own tracker.'
     : 'Leave the shared run? Its current state stays here as your own copy, but changes will no longer sync.'
   if (window.confirm(message)) share.leave()
 }
@@ -59,13 +59,13 @@ onUnmounted(() => clearTimeout(copiedTimer))
 
 <template>
   <BaseDialog title="Share run" width="30rem" @close="emit('close')">
-    <p v-if="!share.configured" class="note">
+    <p v-if="!share.configured" class="hint">
       Sharing isn't set up yet. Add your Firebase config to <code>.env.local</code> (see
       <code>.env.example</code>) and restart the dev server.
     </p>
 
     <template v-else-if="!share.shareId">
-      <p class="note">
+      <p class="hint">
         Creates a link to this tracker. Anyone with the link can join after signing in with Google,
         and every change shows up live for everyone in the run.
       </p>
@@ -83,7 +83,7 @@ onUnmounted(() => clearTimeout(copiedTimer))
     <template v-else>
       <div class="link-row">
         <input
-          class="link"
+          class="input link"
           :value="share.link ?? ''"
           readonly
           aria-label="Share link"
@@ -118,14 +118,9 @@ onUnmounted(() => clearTimeout(copiedTimer))
 </template>
 
 <style scoped>
-.note,
 .status,
 .error {
   font-size: var(--text-sm);
-}
-
-.note {
-  opacity: 0.8;
 }
 
 .link-row {
@@ -136,12 +131,6 @@ onUnmounted(() => clearTimeout(copiedTimer))
 .link {
   flex: 1;
   min-width: 0;
-  padding: 0.4rem 0.6rem;
-  border: 1px solid var(--color-border);
-  border-radius: 6px;
-  background: var(--color-background-soft);
-  color: var(--color-text);
-  font: inherit;
   font-size: var(--text-sm);
 }
 

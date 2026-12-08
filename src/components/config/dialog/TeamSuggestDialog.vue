@@ -8,6 +8,7 @@ import { useSettingsStore, type TeamRanking } from '@/stores/settings'
 import { useShareStore } from '@/stores/share'
 import BaseButton from '../../base/BaseButton.vue'
 import BaseDialog from '../../base/BaseDialog.vue'
+import BaseToggle from '../../base/BaseToggle.vue'
 import TypeChips from '../../TypeChips.vue'
 
 /**
@@ -141,13 +142,14 @@ function useTeam(slugs: string[]) {
 </script>
 
 <template>
-  <BaseDialog title="Suggested teams" width="52rem" @close="emit('close')">
-    <div class="toggle" role="radiogroup" aria-label="Rank teams by">
-      <label v-for="r in RANKINGS" :key="r.value" :class="{ checked: ranking === r.value }">
-        <input v-model="ranking" type="radio" name="team-ranking" :value="r.value" />
-        {{ r.label }}
-      </label>
-    </div>
+  <BaseDialog title="Suggested teams" width="52rem" scroll-content @close="emit('close')">
+    <BaseToggle
+      v-model="ranking"
+      name="team-ranking"
+      label="Rank teams by"
+      :options="RANKINGS"
+      small
+    />
 
     <p v-if="!hasCandidates" class="empty">Catch some Pokémon first.</p>
     <p v-else-if="coverage && typesLoading" class="empty">Loading types…</p>
@@ -161,11 +163,12 @@ function useTeam(slugs: string[]) {
         {{ result.count === 1 ? 'team' : 'teams' }}, no repeated primary types
         <span class="ranking"> · ranked by {{ rankingSummary }} </span>
       </p>
-      <p v-if="coverage && typesFailed" class="note">
+      <p v-if="coverage && typesFailed" class="hint">
         Types for {{ typesFailed }} Pokémon couldn't be loaded; they count as resisting nothing.
       </p>
 
-      <ol class="teams">
+      <!-- Keyed so that changing the ranking starts again from the top. -->
+      <ol :key="ranking" class="teams">
         <li v-for="(team, n) in result.teams" :key="team.slugs.join('|')" class="team">
           <span class="rank">{{ n + 1 }}</span>
           <ul class="pairs">
@@ -210,61 +213,8 @@ function useTeam(slugs: string[]) {
 </template>
 
 <style scoped>
-.empty,
-/* How the teams are ranked: segmented toggle. */
-.toggle {
-  display: flex;
-  margin-top: 0.15rem;
-}
-
-.toggle label {
-  flex: 1;
-  position: relative;
-  padding: 0.35rem 0.75rem;
-  border: 1px solid var(--color-border);
-  background: var(--color-background-soft);
-  font-size: var(--text-sm);
-  text-align: center;
-  cursor: pointer;
-  user-select: none;
-}
-
-.toggle label + label {
-  border-left: 0;
-}
-
-.toggle label:first-child {
-  border-radius: 6px 0 0 6px;
-}
-
-.toggle label:last-child {
-  border-radius: 0 6px 6px 0;
-}
-
-.toggle label.checked {
-  background: hsla(160, 100%, 30%, 1);
-  color: #fff;
-  font-weight: 600;
-}
-
-.toggle label:has(input:focus-visible) {
-  outline: 2px solid hsla(160, 100%, 37%, 1);
-  outline-offset: 2px;
-}
-
-.toggle input {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
-}
-
 .summary {
   font-size: var(--text-sm);
-}
-
-.note {
-  font-size: var(--text-sm);
-  opacity: 0.75;
 }
 
 .coverage {
@@ -278,18 +228,33 @@ function useTeam(slugs: string[]) {
   opacity: 0.7;
 }
 
+/* Only the teams scroll, not the dialog around them. */
 .teams {
   display: flex;
   flex-direction: column;
   gap: 0.4rem;
   margin: 0;
   padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: var(--color-border) transparent;
+  scrollbar-width: thin;
   list-style: none;
+}
+
+/* Too short to fit everything around the list: the dialog scrolls too. */
+@media (max-height: 29.99rem) {
+  .teams {
+    flex: none;
+    max-height: 12rem;
+    overscroll-behavior: auto;
+  }
 }
 
 /* [rank] [pairs…] [Σ level] [Use] */
 .team {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 0.75rem;
   padding: 0.35rem 0.6rem;
@@ -335,6 +300,11 @@ function useTeam(slugs: string[]) {
   image-rendering: pixelated;
 }
 
+/* Room for the widest type ("Fighting"), so every pair is the same width and they line up. */
+.mon-type {
+  min-width: 4.5rem;
+}
+
 .ranking {
   opacity: 0.65;
 }
@@ -357,5 +327,23 @@ function useTeam(slugs: string[]) {
   font-size: var(--text-xs);
   font-style: italic;
   opacity: 0.6;
+}
+
+/* Narrow screens: the pairs take the full width, with everything else on a line below. */
+@media (max-width: 640px) {
+  .team {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.5rem 0.75rem;
+  }
+
+  .pairs {
+    order: -1;
+    flex: 1 0 100%;
+  }
+
+  .rank {
+    margin-right: auto;
+  }
 }
 </style>

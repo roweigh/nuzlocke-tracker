@@ -95,7 +95,7 @@ describe('RunStatsDialog', () => {
     save('c', 'caught')
     const wrapper = mountDialog()
 
-    const labels = wrapper.findAll('.scope label').map((l) => l.text())
+    const labels = wrapper.findAll('[role="radiogroup"] label').map((l) => l.text())
     expect(labels).toEqual(['Run 2', 'All runs'])
 
     // This run (default): just Run 2's one encounter.

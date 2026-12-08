@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, watchEffect } from 'vue'
+import { onMounted, onUnmounted, ref, useTemplateRef, watchEffect } from 'vue'
 import { getRegion, listSpecies, type Region } from '@/api/pokeapi'
 import AttemptTabs from '@/components/AttemptTabs.vue'
 import BaseButton from '@/components/base/BaseButton.vue'
@@ -18,6 +18,8 @@ const share = useShareStore()
 
 /** The share dialog or sign-in prompt (in RunConfig), also opened from the guest notice. */
 const shareOpen = ref(false)
+
+const encountersList = useTemplateRef('encountersList')
 
 // Single-player runs have only the left party strip; the page reserves space for one side.
 watchEffect(() => document.body.classList.toggle('solo', !settings.soulLink))
@@ -46,7 +48,7 @@ onMounted(() => {
   listSpecies().catch(() => {})
   // Older saved Pokémon may lack their primary type (needed for the dupe-type clause).
   encounters.fillMissingTypes()
-  // Join a `?run=` share link, or reconnect to the shared run this browser was in.
+  // Open the shared run in a `?run=` link.
   share.init()
 })
 </script>
@@ -84,9 +86,12 @@ onMounted(() => {
         </button>
       </p>
 
-      <RunConfig v-model:share-open="shareOpen" />
+      <RunConfig
+        v-model:share-open="shareOpen"
+        @scroll-to-next-cap="encountersList?.scrollToNextCap()"
+      />
       <AttemptTabs />
-      <EncountersList :locations="region.locations" />
+      <EncountersList ref="encountersList" :locations="region.locations" />
     </template>
   </section>
 </template>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, ref } from 'vue'
 import { formatSlug, idFromUrl, type NamedResource } from '@/api/pokeapi'
 
 import { useAttemptsStore } from '@/stores/attempts'
@@ -37,12 +37,15 @@ for (const cap of B2W2_LEVEL_CAPS) {
 
 const list = ref<HTMLElement | null>(null)
 
-// When the page loads, centre the upcoming trainer on the screen (if any are left to beat).
-onMounted(() => {
+/** Centres the upcoming trainer on the screen (if any are left to beat). */
+function scrollToNextCap() {
+  const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
   list.value
     ?.querySelector(`[data-cap="${progress.nextCap?.id}"]`)
-    ?.scrollIntoView({ block: 'center' })
-})
+    ?.scrollIntoView({ block: 'center', behavior: reduceMotion ? 'auto' : 'smooth' })
+}
+
+defineExpose({ scrollToNextCap })
 </script>
 
 <template>

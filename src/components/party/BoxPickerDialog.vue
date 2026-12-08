@@ -3,7 +3,6 @@ import { computed, ref } from 'vue'
 import { formatSlug, iconUrl } from '@/api/pokeapi'
 import { PARTY_LIMIT, useEncountersStore, type Encounter } from '@/stores/encounters'
 import { useSettingsStore } from '@/stores/settings'
-import BaseButton from '../base/BaseButton.vue'
 import BaseDialog from '../base/BaseDialog.vue'
 
 /**
@@ -65,6 +64,11 @@ function confirm() {
   <BaseDialog
     :title="`Add to ${settings.displayName(player)}'s party`"
     width="40rem"
+    close-text="Cancel"
+    :confirm="store.boxMembers.length > 0"
+    :confirm-text="confirmLabel"
+    :confirm-disabled="!selected.length"
+    @confirm="confirm"
     @close="emit('close')"
   >
     <p v-if="!store.boxMembers.length" class="empty">No Pokémon in the box.</p>
@@ -97,20 +101,10 @@ function confirm() {
       </li>
     </ul>
 
-    <template #actions>
+    <template #footer>
       <span v-if="store.boxMembers.length" class="count" aria-live="polite">
         {{ selected.length }} selected · {{ room }} free {{ room === 1 ? 'slot' : 'slots' }}
       </span>
-      <BaseButton class="cancel" @click="emit('close')">Cancel</BaseButton>
-      <BaseButton
-        v-if="store.boxMembers.length"
-        variant="primary"
-        class="confirm"
-        :disabled="!selected.length"
-        @click="confirm"
-      >
-        {{ confirmLabel }}
-      </BaseButton>
     </template>
   </BaseDialog>
 </template>
@@ -164,7 +158,7 @@ function confirm() {
 
 /* Keyboard focus still gets a visible ring. */
 .pair:focus-visible {
-  outline: 2px solid hsla(160, 100%, 37%, 1);
+  outline: 2px solid var(--color-accent);
   outline-offset: -2px;
 }
 

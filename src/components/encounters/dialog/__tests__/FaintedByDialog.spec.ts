@@ -62,7 +62,7 @@ describe('FaintedByDialog', () => {
 
   it('emits close on cancel', async () => {
     const wrapper = mountDialog()
-    await wrapper.get('button.cancel').trigger('click')
+    await wrapper.get('button.close').trigger('click')
     expect(wrapper.emitted('close')).toHaveLength(1)
     expect(wrapper.emitted('pick')).toBeUndefined()
   })

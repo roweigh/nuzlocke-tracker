@@ -158,11 +158,6 @@ onUnmounted(() => clearTimeout(copiedTimer))
   opacity: 0.65;
 }
 
-.account {
-  font-size: var(--text-sm);
-  opacity: 0.85;
-}
-
 .create {
   align-self: flex-start;
 }

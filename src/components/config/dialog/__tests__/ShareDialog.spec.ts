@@ -55,7 +55,6 @@ describe('ShareDialog', () => {
 
     expect(wrapper.get('dialog').element.open).toBe(true)
     expect(wrapper.text()).toContain('Anyone with the link can join after signing in with Google')
-    expect(wrapper.get('.account').text()).toContain('Signed in as Roy')
     expect(actions(wrapper)).toEqual(['Sign out', 'Close'])
     await wrapper.get('button.create').trigger('click')
     expect(start).toHaveBeenCalledOnce()

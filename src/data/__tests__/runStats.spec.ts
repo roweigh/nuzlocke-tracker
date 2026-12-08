@@ -16,11 +16,10 @@ describe('runStats', () => {
       dead: 0,
       missed: 0,
       blunders: { p1: 0, p2: 0, shared: 0 },
-      aliveOfCaught: null,
     })
   })
 
-  it('counts encounters by status, blunders by culprit, and % alive of caught', () => {
+  it('counts encounters by status and blunders by culprit', () => {
     const stats = runStats([
       e('caught'),
       e('caught'),
@@ -34,11 +33,5 @@ describe('runStats', () => {
 
     expect(stats).toMatchObject({ total: 8, alive: 3, dead: 4, missed: 1 })
     expect(stats.blunders).toEqual({ p1: 1, p2: 1, shared: 1 })
-    expect(stats.aliveOfCaught).toBe(3 / 7)
-  })
-
-  it('ignores missed encounters for % alive of caught', () => {
-    expect(runStats([e('missed'), e('missed')]).aliveOfCaught).toBeNull()
-    expect(runStats([e('caught'), e('missed')]).aliveOfCaught).toBe(1)
   })
 })

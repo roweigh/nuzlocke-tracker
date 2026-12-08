@@ -180,14 +180,4 @@ h4 {
 .row.missed {
   --tone: hsl(0, 0%, 55%);
 }
-
-.alive-of-caught {
-  font-size: var(--text-md);
-}
-
-.alive-of-caught strong {
-  font-size: var(--text-xl);
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
 </style>

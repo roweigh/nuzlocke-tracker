@@ -42,10 +42,9 @@ describe('RunStatsDialog', () => {
     expect(wrapper.get('dialog').element.open).toBe(true)
     expect(wrapper.text()).toContain('No encounters yet.')
     expect(wrapper.find('[data-section]').exists()).toBe(false)
-    expect(wrapper.find('.alive-of-caught').exists()).toBe(false)
   })
 
-  it('shows encounters, blunders and % alive of caught', () => {
+  it('shows encounters and blunders', () => {
     save('a', 'caught')
     save('b', 'caught')
     save('c', 'caught')
@@ -67,8 +66,6 @@ describe('RunStatsDialog', () => {
       { stat: 'p1', label: 'Roy', value: '2', now: '2', max: '3' },
       { stat: 'shared', label: 'Both', value: '1', now: '1', max: '3' },
     ])
-
-    expect(wrapper.get('.alive-of-caught').text()).toBe('50% alive of caught')
   })
 
   it('hides zero stats and empty sections', () => {
@@ -78,14 +75,12 @@ describe('RunStatsDialog', () => {
 
     expect(rows(wrapper, 'encounters').map((r) => r.stat)).toEqual(['alive', 'missed'])
     expect(wrapper.find('[data-section="blunders"]').exists()).toBe(false)
-    expect(wrapper.get('.alive-of-caught').text()).toBe('100% alive of caught')
   })
 
-  it('hides % alive of caught when nothing was caught', () => {
+  it('says "encounter" when there is only one', () => {
     save('a', 'missed')
     const wrapper = mountDialog()
     expect(wrapper.get('[data-section="encounters"] h4').text()).toBe('1 encounter')
-    expect(wrapper.find('.alive-of-caught').exists()).toBe(false)
   })
 
   it('switches between this run and all runs combined', async () => {
@@ -112,7 +107,6 @@ describe('RunStatsDialog', () => {
       ['dead', '1'],
     ])
     expect(rows(wrapper, 'blunders').map((r) => [r.label, r.value])).toEqual([['Roy', '1']])
-    expect(wrapper.get('.alive-of-caught').text()).toBe('67% alive of caught')
   })
 
   it('closes', async () => {

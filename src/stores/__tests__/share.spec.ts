@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
+import { useAttemptsStore } from '../attempts'
 import { isShareId, randomShareId, SHARE_KEY, useShareStore } from '../share'
 import { ATTEMPTS_STORAGE_KEY, useEncountersStore, type Encounter } from '../encounters'
 import { useProgressStore } from '../progress'
@@ -246,6 +247,39 @@ describe('sharing', () => {
     expect(fake.commits).toEqual([])
     expect(b.share.members.map((m) => m.uid)).toEqual([a.auth.user!.uid, b.auth.user!.uid])
     expect(a.share.members).toHaveLength(2)
+  })
+
+  it.each(['signed in', 'as a guest'])('opens the latest run %s', async (how) => {
+    const guest = how === 'as a guest'
+    const a = device()
+    a.on(() => useAttemptsStore().add())
+    a.on(() => useAttemptsStore().add())
+    a.on(() => useAttemptsStore().select('run-1')) // the sharer's own tab doesn't matter
+    await a.share.start()
+    await settle()
+    const id = a.share.shareId!
+    expect(a.on(() => useAttemptsStore().activeId)).toBe('run-1')
+
+    newBrowser()
+    const b = device({ signedOut: guest })
+    await b.share.join(id)
+    if (guest) await b.share.viewAsGuest()
+    await settle()
+    const tab = () => b.on(() => useAttemptsStore().activeId)
+    expect(tab()).toBe('run-3')
+
+    // Only on opening: later changes, signing in and reloading keep the picked tab.
+    b.on(() => useAttemptsStore().select('run-2'))
+    a.on(() => useAttemptsStore().add())
+    await settle()
+    expect(tab()).toBe('run-2')
+    if (guest) await b.signIn()
+    await settle()
+    expect(tab()).toBe('run-2')
+    const reloaded = device()
+    await reloaded.share.init()
+    await settle()
+    expect(reloaded.on(() => useAttemptsStore().activeId)).toBe('run-2')
   })
 
   it('syncs edits both ways, live', async () => {

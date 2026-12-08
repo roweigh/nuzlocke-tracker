@@ -287,8 +287,11 @@ export const useShareStore = defineStore('share', () => {
     if (dirty.size) void flush() // back online: retry now
   }
 
-  /** Listens to the shared run; every snapshot updates the local copy. */
-  async function connect(id: string, onMissing: () => void) {
+  /**
+   * Listens to the shared run; every snapshot updates the local copy. `openLatest` selects the
+   * newest tab once the run has loaded.
+   */
+  async function connect(id: string, onMissing: () => void, openLatest = false) {
     reset()
     status.value = 'connecting'
     error.value = null
@@ -301,7 +304,16 @@ export const useShareStore = defineStore('share', () => {
     unsubscribe = remote.subscribe(
       id,
       (data) => {
-        if (data) return onSnapshot(data)
+        if (data) {
+          onSnapshot(data)
+          // Not loaded yet if it's being rewritten from an older format.
+          if (openLatest && known) {
+            openLatest = false
+            const runs = stores.attempts.attempts
+            stores.attempts.select(runs[runs.length - 1]!.id)
+          }
+          return
+        }
         reset()
         onMissing()
       },
@@ -483,14 +495,18 @@ export const useShareStore = defineStore('share', () => {
     await enter(id)
   }
 
-  /** Opens a shared run in this tab. */
+  /** Opens a shared run in this browser tab, on its latest run. */
   async function enter(id: string): Promise<void> {
     setShareId(id)
     setRunParam(id)
-    await connect(id, () => {
-      showOwnRun()
-      fail("This shared run doesn't exist.")
-    })
+    await connect(
+      id,
+      () => {
+        showOwnRun()
+        fail("This shared run doesn't exist.")
+      },
+      true,
+    )
   }
 
   /** Reconnects to the run this tab was in (after a reload). */

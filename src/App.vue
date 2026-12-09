@@ -68,29 +68,57 @@ const links = computed(() => {
 
 .pages {
   display: flex;
-  gap: 0.4rem;
 }
 
-/* A button-like link to a page. */
+/* The page links, styled like a small BaseToggle: joined segments, the current one filled. */
 .nav {
-  padding: 0.35rem 0.8rem;
+  position: relative;
+  padding: 0.35rem 0.75rem;
   border: 1px solid var(--color-border);
-  border-radius: 6px;
   background: var(--color-background-soft);
   color: var(--color-text);
   font-size: var(--text-sm);
+  text-align: center;
   text-decoration: none;
 }
 
-.nav:hover,
-.nav:focus-visible {
-  border-color: var(--color-border-hover);
+.nav + .nav {
+  border-left: 0;
+}
+
+.nav:first-child {
+  border-radius: 6px 0 0 6px;
+}
+
+.nav:last-child {
+  border-radius: 0 6px 6px 0;
+}
+
+.nav:hover {
   background: var(--color-background-mute);
+}
+
+.nav:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+  z-index: 1;
 }
 
 /* The page being shown. */
 .nav.current {
-  border-color: hsla(160, 100%, 37%, 1);
+  background: var(--color-primary);
+  color: #fff;
   font-weight: 600;
+}
+
+/* Phones: the page links take the full width under the title, in equal segments. */
+@media (max-width: 640px) {
+  .pages {
+    width: 100%;
+  }
+
+  .nav {
+    flex: 1;
+  }
 }
 </style>

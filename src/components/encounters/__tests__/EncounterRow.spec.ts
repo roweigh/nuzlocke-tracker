@@ -65,6 +65,15 @@ describe('EncounterRow without an encounter', () => {
     expect(wrapper.get('button.add').attributes('aria-label')).toBe('Add encounter at Route 19')
   })
 
+  it('centres the name in a soul link, starts the row with it when solo', async () => {
+    const wrapper = mountRow()
+    expect(wrapper.get('.header').classes()).not.toContain('start')
+
+    useSettingsStore().soulLink = false
+    await flushPromises()
+    expect(wrapper.get('.header').classes()).toContain('start')
+  })
+
   it('opens the encounter dialog from the plus button', async () => {
     const wrapper = mountRow()
     expect(wrapper.findComponent(EncounterDialog).exists()).toBe(false)

@@ -268,8 +268,10 @@ function toggle() {
     display: none;
   }
 
+  /* Centred on its own line. */
   .team {
     order: 5;
+    justify-content: center;
     width: 100%;
   }
 }

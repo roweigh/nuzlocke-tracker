@@ -157,7 +157,11 @@ function onSavePokemon(pokemon: PlayerPokemon, nickname: string | undefined) {
 
 <template>
   <div class="row" :class="{ open: encounter && expanded }">
-    <div class="header" :class="{ clickable: encounter }" @click="onHeaderClick">
+    <div
+      class="header"
+      :class="{ clickable: encounter, start: !settings.soulLink }"
+      @click="onHeaderClick"
+    >
       <span class="side-left" aria-hidden="true" />
       <span class="name">{{ name }}</span>
       <span class="side-right">
@@ -310,6 +314,19 @@ function onSavePokemon(pokemon: PlayerPokemon, nickname: string | undefined) {
   cursor: pointer;
 }
 
+/* Solo runs: the name starts the row, leaving the room on the right for the sprite and actions. */
+.header.start {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.header.start .side-left {
+  display: none;
+}
+
+.header.start .name {
+  text-align: left;
+}
+
 .header.clickable:hover {
   background: var(--color-background-mute);
 }
@@ -421,6 +438,21 @@ button:focus-visible {
     's0 .'
     's0 i0'
     's0 .';
+}
+
+/* Phones: a centred name would push the actions off the screen, so it starts the row. */
+@media (max-width: 640px) {
+  .header {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .header .side-left {
+    display: none;
+  }
+
+  .header .name {
+    text-align: left;
+  }
 }
 
 /* Narrow screens: no room between the natures, so the actions go underneath. */

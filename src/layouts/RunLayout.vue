@@ -22,8 +22,9 @@ onMounted(() => share.init())
 
 <template>
   <section>
-    <PartyStrips />
     <RunHeader @scroll-to-next-cap="showNextCap" />
+    <!-- After the header: on narrow screens the party rows sit below the attempt tabs. -->
+    <PartyStrips />
     <RouterView />
   </section>
 </template>

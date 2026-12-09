@@ -145,6 +145,8 @@ describe('HomeView', () => {
     useSettingsStore(pinia).soulLink = false
     await flushPromises()
     const strip = wrapper.get('.party-strips').element
+    // Below the attempt tabs (stacked above the page on narrow screens).
+    expect(strip.previousElementSibling?.classList.contains('attempt-tabs')).toBe(true)
     await router.push('/graveyard')
     await flushPromises()
     expect(wrapper.get('.party-strips').element).toBe(strip)

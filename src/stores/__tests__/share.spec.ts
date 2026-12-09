@@ -22,12 +22,14 @@ const fake = vi.hoisted(() => ({
   hold: null as Promise<void> | null,
   /** Subscribing fails as Firestore does for someone who isn't a member. */
   denied: false,
+  /** Everyone counts as invited (most tests aren't about invites). */
+  inviteAll: true,
   /** The next device to load sign-in starts signed out. */
   signedOut: false,
   userCount: 0,
   newUser() {
     const n = ++this.userCount
-    return { uid: `uid-${n}`, name: `Player ${n}`, photo: null }
+    return { uid: `uid-${n}`, name: `Player ${n}`, email: `player${n}@example.com`, photo: null }
   },
   notify(id: string) {
     const data = this.docs.get(id)
@@ -67,10 +69,34 @@ vi.mock('@/sync/remote', async () => {
           fake.docs.set(id, JSON.parse(JSON.stringify(doc)) as Record<string, unknown>)
           fake.notify(id)
         },
-        async join(id: string, uid: string, name: string) {
+        // Like the rules: only invited people (or members) can join a run that has members.
+        async join(id: string, uid: string, name: string, email: string | null) {
           const doc = fake.docs.get(id)
           if (!doc) throw Object.assign(new Error('No document'), { code: 'not-found' })
-          doc.members = { ...(doc.members as object), [uid]: name }
+          const members = doc.members as Record<string, string> | undefined
+          const invites = (doc.invites as string[] | undefined) ?? []
+          if (
+            !fake.inviteAll &&
+            members &&
+            !(uid in members) &&
+            !(email && invites.includes(email))
+          ) {
+            throw Object.assign(new Error('Missing permissions'), { code: 'permission-denied' })
+          }
+          doc.members = { ...members, [uid]: name }
+          if (email) doc.memberEmails = { ...(doc.memberEmails as object), [uid]: email }
+          fake.notify(id)
+        },
+        async invite(id: string, email: string) {
+          const doc = fake.docs.get(id)!
+          doc.invites = [...new Set([...((doc.invites as string[]) ?? []), email])]
+          fake.notify(id)
+        },
+        async removeMember(id: string, uid: string, email: string | null) {
+          const doc = fake.docs.get(id)!
+          doc.invites = ((doc.invites as string[]) ?? []).filter((e) => e !== email)
+          delete (doc.members as Record<string, string>)[uid]
+          delete (doc.memberEmails as Record<string, string>)[uid]
           fake.notify(id)
         },
         subscribe(id: string, onData: (data: unknown) => void, onError: (e: Error) => void) {
@@ -170,6 +196,7 @@ beforeEach(() => {
   fake.offline = false
   fake.hold = null
   fake.denied = false
+  fake.inviteAll = true
 })
 
 afterEach(() => {
@@ -233,7 +260,7 @@ describe('sharing', () => {
       members: { [user.uid]: user.name },
       encounters: { 'run-1': { 'route-1': { status: 'caught' } } },
     })
-    expect(a.share.members).toEqual([{ uid: user.uid, name: user.name }])
+    expect(a.share.members).toEqual([{ uid: user.uid, name: user.name, email: user.email }])
   })
 
   it("joins from a link: shows the shared run and leaves the joiner's own data alone", async () => {
@@ -748,5 +775,125 @@ describe('leaving and links', () => {
     await settle()
     expect(reloaded.share.status).toBe('live')
     expect(window.location.search).toBe(`?run=${id}`)
+  })
+})
+
+describe('invites', () => {
+  beforeEach(() => {
+    fake.inviteAll = false
+  })
+
+  /** A shares a run with B invited (or not); B (another browser, signed in) opens the link. */
+  async function shareWith({ invited }: { invited: boolean }) {
+    const a = device()
+    a.save('route-1', pair('patrat'))
+    newBrowser()
+    const b = device()
+    await settle() // both signed in
+    window.history.replaceState(null, '', '/')
+    const email = b.auth.user!.email!
+    await a.share.start(invited ? [email] : [])
+    await settle()
+    const id = a.share.shareId!
+    await b.share.join(id)
+    await settle()
+    return { a, b, id, email }
+  }
+
+  it('saves the invited emails, tidied up, with the run', async () => {
+    const a = device()
+    await settle()
+    const own = a.auth.user!.email!
+    await a.share.start([' Friend@Example.com ', 'friend@example.com', 'not an email', own])
+    await settle()
+    expect(fake.docs.get(a.share.shareId!)?.invites).toEqual(['friend@example.com'])
+    expect(a.share.invites).toEqual([{ email: 'friend@example.com', joined: false }])
+    expect(a.share.isOwner).toBe(true)
+  })
+
+  it('an invited player joins and can edit', async () => {
+    const { a, b, email } = await shareWith({ invited: true })
+    expect(b.share.guest).toBe(false)
+    expect(b.share.notInvited).toBe(false)
+    expect(a.share.invites).toEqual([{ email, joined: true }])
+
+    b.save('route-2', pair('snivy'))
+    await settle()
+    expect(a.slugs()).toEqual(['route-1', 'route-2'])
+  })
+
+  it('someone signed in but not invited watches as a guest, and is told why', async () => {
+    const { a, b } = await shareWith({ invited: false })
+    expect(b.share.status).toBe('live')
+    expect(b.share.error).toBeNull()
+    expect(b.share.guest).toBe(true)
+    expect(b.share.spectator).toBe(true)
+    expect(b.share.notInvited).toBe(true)
+    expect(b.share.canLeave).toBe(false)
+    expect(a.share.members).toHaveLength(1)
+
+    // Live, but B's edits snap back.
+    a.save('route-2', pair('snivy'))
+    b.save('route-3', pair('pidove'))
+    await settle()
+    expect(b.slugs()).toEqual(['route-1', 'route-2'])
+    expect(JSON.stringify(fake.commits)).not.toContain('route-3')
+
+    b.share.dismissNotInvited()
+    expect(b.share.notInvited).toBe(false)
+    expect(b.share.spectator).toBe(true)
+  })
+
+  it('a guest who signs in without an invite keeps watching', async () => {
+    const a = device()
+    await a.share.start([])
+    await settle()
+    newBrowser()
+    const b = device({ signedOut: true })
+    await b.share.join(a.share.shareId!)
+    await b.share.viewAsGuest()
+    await settle()
+
+    await b.signIn()
+    await settle()
+    expect(b.share.spectator).toBe(true)
+    expect(b.share.notInvited).toBe(true)
+    expect(b.share.error).toBeNull()
+  })
+
+  it('inviting someone who is watching lets them edit, without reloading', async () => {
+    const { a, b, email } = await shareWith({ invited: false })
+    expect(await a.share.addInvite(email.toUpperCase())).toBe(true)
+    await settle()
+    expect(b.share.guest).toBe(false)
+    expect(b.share.notInvited).toBe(false)
+    expect(a.share.invites).toEqual([{ email, joined: true }])
+
+    b.save('route-2', pair('snivy'))
+    await settle()
+    expect(a.slugs()).toEqual(['route-1', 'route-2'])
+  })
+
+  it('removing a player makes them a guest, and drops their unsaved edits', async () => {
+    const { a, b } = await shareWith({ invited: true })
+    fake.offline = true
+    b.save('route-2', pair('snivy'))
+    await settle()
+    expect(b.share.unsaved).toBe(1)
+    fake.offline = false
+
+    await a.share.removeMember(b.auth.user!.uid)
+    await settle()
+    expect(a.share.invites).toEqual([])
+    expect(a.share.members).toHaveLength(1)
+    expect(b.share.guest).toBe(true)
+    expect(b.share.unsaved).toBe(0)
+    expect(b.slugs()).toEqual(['route-1'])
+  })
+
+  it('only the owner can invite', async () => {
+    const { b } = await shareWith({ invited: true })
+    expect(b.share.isOwner).toBe(false)
+    expect(await b.share.addInvite('someone@example.com')).toBe(false)
   })
 })

@@ -19,6 +19,7 @@ export function createFirebaseAuth(): AuthApi {
             ? {
                 uid: u.uid,
                 name: u.displayName || u.email || 'Player',
+                email: u.email?.toLowerCase() ?? null,
                 photo: u.photoURL ?? null,
               }
             : null,

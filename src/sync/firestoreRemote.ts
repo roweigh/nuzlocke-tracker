@@ -1,4 +1,6 @@
 import {
+  arrayRemove,
+  arrayUnion,
   deleteField,
   doc,
   FieldPath,
@@ -23,8 +25,25 @@ export function createFirestoreRemote(): Remote {
       await setDoc(ref(id), { ...data, updatedAt: serverTimestamp() })
     },
 
-    async join(id, uid, name) {
-      await updateDoc(ref(id), new FieldPath('members', uid), name)
+    async join(id, uid, name, email) {
+      const extra = email ? [new FieldPath('memberEmails', uid), email] : []
+      await updateDoc(ref(id), new FieldPath('members', uid), name, ...extra)
+    },
+
+    async invite(id, email) {
+      await updateDoc(ref(id), 'invites', arrayUnion(email))
+    },
+
+    async removeMember(id, uid, email) {
+      const invite = email ? ['invites', arrayRemove(email)] : []
+      await updateDoc(
+        ref(id),
+        new FieldPath('members', uid),
+        deleteField(),
+        new FieldPath('memberEmails', uid),
+        deleteField(),
+        ...invite,
+      )
     },
 
     subscribe(id, onData, onError) {

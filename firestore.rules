@@ -1,7 +1,8 @@
 rules_version = '2';
 
 // Shared runs. Anyone with a run's link (a random 20-character ID) can view it, signed in or not.
-// Signing in with Google and opening the link adds you to its members; only members can edit it.
+// Only players can edit: the owner, and the people whose Google email the owner invited. An
+// invited person becomes a member by signing in and opening the link; anyone else only watches.
 // Nobody can list runs (so IDs can't be discovered) or delete them.
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -13,9 +14,10 @@ service cloud.firestore {
         return request.auth != null;
       }
       function validShape() {
-        return request.resource.data.keys().hasOnly(
-          ['v', 'settings', 'attempts', 'encounters', 'progress', 'updatedAt', 'owner', 'members']
-        );
+        return request.resource.data.keys().hasOnly([
+          'v', 'settings', 'attempts', 'encounters', 'progress', 'updatedAt',
+          'owner', 'members', 'memberEmails', 'invites'
+        ]);
       }
       // A run from before sign-in existed: the first signed-in person to open it claims it.
       function legacy() {
@@ -24,17 +26,46 @@ service cloud.firestore {
       function isMember() {
         return signedIn() && !legacy() && request.auth.uid in resource.data.members;
       }
+      function isOwner() {
+        return signedIn() && resource.data.get('owner', null) == request.auth.uid;
+      }
       function changed() {
         return request.resource.data.diff(resource.data).affectedKeys();
       }
-      // Adds only yourself (by name) to the members.
+      function email() {
+        return request.auth.token.email.lower();
+      }
+      // The owner invited this Google account's (verified) email.
+      function invited() {
+        return request.auth.token.email_verified == true
+          && email() in resource.data.get('invites', []);
+      }
+      // Adds only yourself (your name, and your own email) to the members. On a run that has
+      // members, only invited people (or members re-joining) can.
       function addsOnlySelf() {
-        return changed().hasOnly(['members'])
-          && request.resource.data.members[request.auth.uid] is string
+        let uid = request.auth.uid;
+        let next = request.resource.data;
+        let emails = next.get('memberEmails', {});
+        return changed().hasOnly(['members', 'memberEmails'])
+          && next.members[uid] is string
+          && (!(uid in emails) || emails[uid] == email())
           && (legacy()
-            ? request.resource.data.members.keys().hasOnly([request.auth.uid])
-            : request.resource.data.members.diff(resource.data.members)
-                .affectedKeys().hasOnly([request.auth.uid]));
+            ? next.members.keys().hasOnly([uid]) && emails.keys().hasOnly([uid])
+            : (invited() || isMember())
+              && next.members.diff(resource.data.members).affectedKeys().hasOnly([uid])
+              && emails.diff(resource.data.get('memberEmails', {})).affectedKeys().hasOnly([uid]));
+      }
+      // The owner manages who's invited, and can remove members (never add them, or remove
+      // themselves).
+      function ownerManages() {
+        let next = request.resource.data;
+        return isOwner()
+          && changed().hasOnly(['invites', 'members', 'memberEmails', 'updatedAt'])
+          && next.get('invites', []) is list
+          && request.auth.uid in next.members
+          && next.members.keys().hasOnly(resource.data.members.keys())
+          && next.get('memberEmails', {}).keys()
+            .hasOnly(resource.data.get('memberEmails', {}).keys());
       }
 
       allow get: if validId();
@@ -42,13 +73,16 @@ service cloud.firestore {
       allow create: if validId() && signedIn() && validShape()
         && request.resource.data.owner == request.auth.uid
         && request.resource.data.members.keys().hasOnly([request.auth.uid])
-        && request.resource.data.members[request.auth.uid] is string;
+        && request.resource.data.members[request.auth.uid] is string
+        && request.resource.data.get('memberEmails', {}).keys().hasOnly([request.auth.uid])
+        && request.resource.data.get('invites', []) is list;
 
       allow update: if validId() && signedIn() && validShape() && (
         // Members edit the run, but not who's in it.
-        (isMember() && !changed().hasAny(['owner', 'members']))
-        // Anyone signed in with the link can join.
+        (isMember() && !changed().hasAny(['owner', 'members', 'memberEmails', 'invites']))
+        // Invited people join.
         || addsOnlySelf()
+        || ownerManages()
       );
 
       allow list, delete: if false;

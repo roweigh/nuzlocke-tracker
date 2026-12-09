@@ -2,6 +2,8 @@
 export interface User {
   uid: string
   name: string
+  /** The Google account's email (what the owner of a shared run invites). */
+  email: string | null
   photo: string | null
 }
 

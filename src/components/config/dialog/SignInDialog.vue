@@ -40,7 +40,8 @@ function viewAsGuest() {
     @close="viewAsGuest"
   >
     <p v-if="sharedRun" class="hint">
-      Sign in with Google to edit and share this run, or view it as a guest (read-only).
+      Sign in with Google to edit this run if you've been invited to play, or view it as a guest
+      (read-only).
     </p>
     <p v-else class="hint">
       Sign in with Google to share this run. Tracking on this device works without an account.

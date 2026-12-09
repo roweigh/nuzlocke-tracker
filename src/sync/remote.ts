@@ -5,10 +5,14 @@ export interface Remote {
   /** Creates a shared run from a document (see `toDoc`). */
   create(id: string, doc: Record<string, unknown>): Promise<void>
   /**
-   * Adds a signed-in person to a run's members (the link is the invitation). Throws if the run
-   * doesn't exist or can't be joined.
+   * Adds a signed-in person to a run's members, with their email (so an invite can be matched to
+   * them). Throws (`permission-denied`) if they weren't invited, or the run doesn't exist.
    */
-  join(id: string, uid: string, name: string): Promise<void>
+  join(id: string, uid: string, name: string, email: string | null): Promise<void>
+  /** Invites an email to the run (owner only). */
+  invite(id: string, email: string): Promise<void>
+  /** Removes a member, and takes back the invite of their `email` (owner only). */
+  removeMember(id: string, uid: string, email: string | null): Promise<void>
   /**
    * Calls `onData` with the run now and on every change (`null` if it doesn't exist). Returns a
    * function that stops listening.

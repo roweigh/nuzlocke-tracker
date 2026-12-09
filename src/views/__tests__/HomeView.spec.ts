@@ -189,7 +189,7 @@ describe('HomeView', () => {
   it('opens the share dialog', async () => {
     const { wrapper, pinia } = await mountHome()
     await useAuthStore(pinia).init()
-    useAuthStore(pinia).user = { uid: 'me', name: 'Roy', photo: null }
+    useAuthStore(pinia).user = { uid: 'me', name: 'Roy', email: 'roy@example.com', photo: null }
 
     await wrapper.get('button.share-run').trigger('click')
     expect(wrapper.findComponent(ShareDialog).exists()).toBe(true)
@@ -228,7 +228,7 @@ describe('HomeView', () => {
 
     await wrapper.get('button.share-run').trigger('click')
     await flushPromises()
-    useAuthStore(pinia).user = { uid: 'me', name: 'Roy', photo: null }
+    useAuthStore(pinia).user = { uid: 'me', name: 'Roy', email: 'roy@example.com', photo: null }
     await flushPromises()
     expect(wrapper.findComponent(SignInDialog).exists()).toBe(false)
     expect(wrapper.findComponent(ShareDialog).exists()).toBe(false)
@@ -249,7 +249,7 @@ describe('HomeView', () => {
     expect(wrapper.findAll('.rows .row button.add')).toHaveLength(0)
     expect(wrapper.get('.cap-row').attributes('role')).toBeUndefined()
 
-    useAuthStore(pinia).user = { uid: 'me', name: 'Roy', photo: null }
+    useAuthStore(pinia).user = { uid: 'me', name: 'Roy', email: 'roy@example.com', photo: null }
     await flushPromises()
     expect(wrapper.find('.guest-notice').exists()).toBe(false)
     expect(wrapper.find('button.run-settings').exists()).toBe(true)
@@ -257,10 +257,39 @@ describe('HomeView', () => {
     wrapper.unmount()
   })
 
+  it("tells someone signed in but not invited that they're watching as a guest", async () => {
+    const { wrapper, pinia } = await mountHome()
+    const share = useShareStore(pinia)
+    useAuthStore(pinia).user = { uid: 'me', name: 'Roy', email: 'roy@example.com', photo: null }
+    share.shareId = 'A'.repeat(20)
+    share.status = 'live'
+    share.loaded = true
+    share.members = [{ uid: 'sam', name: 'Sam', email: 'sam@example.com' }]
+    await flushPromises()
+
+    const notice = wrapper.get('.not-invited-notice')
+    expect(notice.text()).toContain("You're not a player in this run.")
+    expect(notice.text()).toContain("ask the run's owner to invite roy@example.com")
+    expect(wrapper.find('button.run-settings').exists()).toBe(false)
+
+    await notice.get('button.dismiss').trigger('click')
+    expect(wrapper.find('.not-invited-notice').exists()).toBe(false)
+    expect(wrapper.get('.guest-notice').text()).toBe(
+      'Watching as a guest. Only invited players can edit.',
+    )
+
+    // Invited and joined: editing unlocks.
+    share.members = [...share.members, { uid: 'me', name: 'Roy', email: 'roy@example.com' }]
+    await flushPromises()
+    expect(wrapper.find('.guest-notice').exists()).toBe(false)
+    expect(wrapper.find('button.run-settings').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
   it('shows when a shared run is not saving, and refused-edit notices', async () => {
     const { wrapper, pinia } = await mountHome()
     const share = useShareStore(pinia)
-    useAuthStore(pinia).user = { uid: 'me', name: 'Roy', photo: null }
+    useAuthStore(pinia).user = { uid: 'me', name: 'Roy', email: 'roy@example.com', photo: null }
 
     share.shareId = 'A'.repeat(20)
     share.unsaved = 2

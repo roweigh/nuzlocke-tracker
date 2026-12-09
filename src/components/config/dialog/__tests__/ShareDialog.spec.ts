@@ -3,14 +3,15 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia, type Pinia } from 'pinia'
 import ShareDialog from '../ShareDialog.vue'
 import { useAuthStore } from '@/stores/auth'
+import { useSettingsStore } from '@/stores/settings'
 import { useShareStore } from '@/stores/share'
 
 const config = vi.hoisted(() => ({ syncConfigured: true, firebaseConfig: {} }))
 vi.mock('@/sync/config', () => config)
 
-const ME = { uid: 'me', name: 'Roy', photo: null }
+const ME = { uid: 'me', name: 'Roy', email: 'roy@example.com', photo: null }
 const authFake = vi.hoisted(() => ({
-  user: null as { uid: string; name: string; photo: null } | null,
+  user: null as typeof ME | null,
   signIn: vi.fn<() => Promise<void>>(),
   signOut: vi.fn<() => Promise<void>>(),
 }))
@@ -48,16 +49,39 @@ const actions = (wrapper: Awaited<ReturnType<typeof mountDialog>>) =>
   wrapper.findAll('.actions button').map((b) => b.text())
 
 describe('ShareDialog', () => {
-  it('offers to create a link when not shared', async () => {
+  it("asks for the other player's email before creating a link", async () => {
     const share = useShareStore()
     const start = vi.spyOn(share, 'start').mockResolvedValue()
     const wrapper = await mountDialog()
 
     expect(wrapper.get('dialog').element.open).toBe(true)
-    expect(wrapper.text()).toContain('Anyone with the link can join after signing in with Google')
+    expect(wrapper.text()).toContain('Invited players can edit it')
+    expect(wrapper.text()).toContain("Other player's Google email")
     expect(actions(wrapper)).toEqual(['Sign out', 'Close'])
-    await wrapper.get('button.create').trigger('click')
-    expect(start).toHaveBeenCalledOnce()
+    expect(wrapper.get('button.create').attributes('disabled')).toBeDefined()
+
+    // Your own email, or not an email: refused.
+    for (const bad of ['nope', ME.email]) {
+      await wrapper.get('input[type=email]').setValue(bad)
+      await wrapper.get('form').trigger('submit')
+      expect(wrapper.get('[role=alert]').text()).toBe("Enter someone else's email address.")
+    }
+    expect(start).not.toHaveBeenCalled()
+
+    await wrapper.get('input[type=email]').setValue(' Sam@Example.com ')
+    await wrapper.get('form').trigger('submit')
+    expect(start).toHaveBeenCalledWith(['sam@example.com'])
+  })
+
+  it('a solo run can be shared without inviting anyone', async () => {
+    useSettingsStore().soulLink = false
+    const share = useShareStore()
+    const start = vi.spyOn(share, 'start').mockResolvedValue()
+    const wrapper = await mountDialog()
+    expect(wrapper.text()).toContain('Invite a player (optional)')
+    expect(wrapper.get('button.create').attributes('disabled')).toBeUndefined()
+    await wrapper.get('form').trigger('submit')
+    expect(start).toHaveBeenCalledWith([])
   })
 
   it('shows the link with a copy button', async () => {
@@ -98,18 +122,86 @@ describe('ShareDialog', () => {
     const share = useShareStore()
     share.shareId = 'A'.repeat(20)
     share.status = 'live'
+    share.owner = 'sam'
     share.members = [
-      { uid: 'me', name: 'Roy' },
-      { uid: 'sam', name: 'Sam' },
+      { uid: 'me', name: 'Roy', email: ME.email },
+      { uid: 'sam', name: 'Sam', email: null },
     ]
     const wrapper = await mountDialog()
-    expect(wrapper.findAll('.members li').map((li) => li.text())).toEqual(['Roy (you)', 'Sam'])
+    expect(wrapper.findAll('.members:not(.invited) li').map((li) => li.text())).toEqual([
+      'Roy',
+      'Sam (owner)',
+    ])
+  })
+
+  it('lets the owner invite players from next to the link', async () => {
+    const share = useShareStore()
+    share.shareId = 'A'.repeat(20)
+    share.status = 'live'
+    share.owner = ME.uid
+    const addInvite = vi.spyOn(share, 'addInvite').mockResolvedValue(true)
+    const wrapper = await mountDialog()
+
+    const rows = wrapper.findAll('.link-row')
+    expect(rows).toHaveLength(2)
+    expect(rows[1]!.find('input[type=email]').exists()).toBe(true)
+
+    await wrapper.get('input[type=email]').setValue(ME.email)
+    await wrapper.get('form').trigger('submit')
+    expect(wrapper.get('[role=alert]').text()).toBe("Enter someone else's email address.")
+    expect(addInvite).not.toHaveBeenCalled()
+
+    await wrapper.get('input[type=email]').setValue('Kim@Example.com')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(addInvite).toHaveBeenCalledWith('kim@example.com')
+    expect(wrapper.get<HTMLInputElement>('input[type=email]').element.value).toBe('')
+    expect(wrapper.get('button.invite').text()).toBe('Invited!')
+  })
+
+  it('lets the owner remove players, after confirming', async () => {
+    const share = useShareStore()
+    share.shareId = 'A'.repeat(20)
+    share.status = 'live'
+    share.owner = ME.uid
+    share.members = [
+      { uid: 'me', name: 'Roy', email: ME.email },
+      { uid: 'sam', name: 'Sam', email: 'sam@example.com' },
+    ]
+    const removeMember = vi.spyOn(share, 'removeMember').mockResolvedValue()
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
+    const wrapper = await mountDialog()
+
+    // Not yourself.
+    expect(
+      wrapper.findAll('.members button.remove').map((b) => b.attributes('aria-label')),
+    ).toEqual(['Remove Sam'])
+    await wrapper.get('button.remove').trigger('click')
+    expect(removeMember).not.toHaveBeenCalled()
+    await wrapper.get('button.remove').trigger('click')
+    expect(removeMember).toHaveBeenCalledWith('sam')
+    confirm.mockRestore()
+  })
+
+  it("doesn't offer inviting or removing to players who aren't the owner", async () => {
+    const share = useShareStore()
+    share.shareId = 'A'.repeat(20)
+    share.status = 'live'
+    share.owner = 'sam'
+    share.members = [
+      { uid: 'me', name: 'Roy', email: ME.email },
+      { uid: 'sam', name: 'Sam', email: 'sam@example.com' },
+    ]
+    const wrapper = await mountDialog()
+    expect(wrapper.find('input[type=email]').exists()).toBe(false)
+    expect(wrapper.find('button.remove').exists()).toBe(false)
   })
 
   it('leaves after confirming', async () => {
     const share = useShareStore()
     share.shareId = 'A'.repeat(20)
     share.status = 'live'
+    share.members = [{ uid: 'me', name: 'Roy', email: ME.email }]
     const leave = vi.spyOn(share, 'leave').mockImplementation(() => {})
     const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
     const wrapper = await mountDialog()

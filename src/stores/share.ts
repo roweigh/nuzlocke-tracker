@@ -82,21 +82,46 @@ function rememberRun(id: string | null) {
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const code = (e: unknown) => (e as { code?: unknown } | null)?.code
 
-/** A member of a shared run. */
+/** A member of a shared run (someone who can edit it). */
 export interface Member {
   uid: string
   name: string
+  /** The email they joined with (unknown for people who joined before invites existed). */
+  email: string | null
 }
 
-/** The run's members, from its `members` field ({ uid: name }). */
+/** An invited email, and whether its person has joined yet. */
+export interface Invite {
+  email: string
+  joined: boolean
+}
+
+const record = (v: unknown): Record<string, unknown> =>
+  v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {}
+
+/** The run's members, from its `members` ({ uid: name }) and `memberEmails` ({ uid: email }). */
 function parseMembers(data: unknown): Member[] {
-  const raw = (data as { members?: unknown } | null)?.members
-  if (!raw || typeof raw !== 'object') return []
-  return Object.entries(raw)
+  const d = record(data)
+  const emails = record(d.memberEmails)
+  return Object.entries(record(d.members))
     .filter((e): e is [string, string] => typeof e[1] === 'string')
-    .map(([uid, name]) => ({ uid, name }))
+    .map(([uid, name]) => {
+      const email = emails[uid]
+      return { uid, name, email: typeof email === 'string' ? email : null }
+    })
     .sort((a, b) => a.name.localeCompare(b.name))
 }
+
+/** The emails the owner invited. */
+function parseInvites(data: unknown): string[] {
+  const raw = record(data).invites
+  return Array.isArray(raw) ? raw.filter((e): e is string => typeof e === 'string') : []
+}
+
+/** An email as invites store it (Google emails are matched case-insensitively). */
+export const normalizeEmail = (email: string) => email.trim().toLowerCase()
+
+export const isEmail = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizeEmail(email))
 
 /** The uid of the run's owner; runs from before sign-in existed have none. */
 function parseOwner(data: unknown): string | null {
@@ -138,6 +163,12 @@ export const useShareStore = defineStore('share', () => {
   const members = ref<Member[]>([])
   /** The uid of whoever created the shared run (null until it loads, or if nobody owns it). */
   const owner = ref<string | null>(null)
+  /** The emails invited to edit the run. */
+  const inviteEmails = ref<string[]>([])
+  /** The run has loaded, so we know who's in it. */
+  const loaded = ref(false)
+  /** The "you're not a player" notice was dismissed (for this run and user). */
+  const notInvitedDismissed = ref(false)
   /** Sharing or joining is waiting for Google sign-in. */
   const needsSignIn = ref(false)
   /** A run's link opened while signed out: it can be viewed as a guest instead. */
@@ -147,19 +178,40 @@ export const useShareStore = defineStore('share', () => {
   /** What to do once signed in (the share/join that asked for it). */
   let pending: (() => Promise<void>) | null = null
 
-  /** Viewing a shared run signed out: read-only (only signed-in members can edit). */
-  const guest = computed(() => !!shareId.value && !auth.user)
+  /** The signed-in user is one of the run's players (can edit). */
+  const isMember = computed(
+    () => !!auth.user && members.value.some((m) => m.uid === auth.user!.uid),
+  )
+
+  /** The signed-in user created the run (and manages who's invited). */
+  const isOwner = computed(() => !!auth.user && auth.user.uid === owner.value)
 
   /**
-   * Signed-in members can leave; the owner and guests can't. Not offered while connecting, as we
-   * don't know yet whose run it is.
+   * Viewing a shared run read-only: signed out, or signed in but not one of its players (only
+   * invited people can edit).
+   */
+  const guest = computed(() => !!shareId.value && (!auth.user || (loaded.value && !isMember.value)))
+
+  /** Signed in, but not invited to play: watching as a guest. */
+  const spectator = computed(() => guest.value && !!auth.user)
+
+  /** Tell a spectator why they can't edit (until they dismiss it). */
+  const notInvited = computed(() => spectator.value && !notInvitedDismissed.value)
+
+  /** Who's invited, and whether they've joined. */
+  const invites = computed<Invite[]>(() =>
+    inviteEmails.value.map((email) => ({
+      email,
+      joined: members.value.some((m) => m.email === email),
+    })),
+  )
+
+  /**
+   * Members can leave; the owner and guests can't. Not offered while connecting, as we don't know
+   * yet whose run it is.
    */
   const canLeave = computed(
-    () =>
-      !!shareId.value &&
-      !!auth.user &&
-      auth.user.uid !== owner.value &&
-      status.value !== 'connecting',
+    () => !!shareId.value && isMember.value && !isOwner.value && status.value !== 'connecting',
   )
 
   const link = computed(() => {
@@ -182,6 +234,8 @@ export const useShareStore = defineStore('share', () => {
   let committing = false
   let retryTimer: ReturnType<typeof setTimeout> | undefined
   let retryDelay = RETRY_MIN_MS
+  /** Joining because we were invited while watching. */
+  let joining = false
   /** The run being rewritten from an older format (once per run). */
   let upgrading: string | null = null
 
@@ -190,6 +244,8 @@ export const useShareStore = defineStore('share', () => {
   function setShareId(id: string | null) {
     shareId.value = id
     owner.value = null
+    inviteEmails.value = []
+    notInvitedDismissed.value = false
     rememberRun(id)
   }
 
@@ -223,6 +279,7 @@ export const useShareStore = defineStore('share', () => {
     unsubscribe?.()
     unsubscribe = null
     known = null
+    loaded.value = false
     dirty.clear()
     inFlight = new Set()
     unsaved.value = 0
@@ -247,6 +304,7 @@ export const useShareStore = defineStore('share', () => {
   function onSnapshot(data: unknown) {
     members.value = parseMembers(data)
     owner.value = parseOwner(data)
+    inviteEmails.value = parseInvites(data)
     if (!isCurrentDoc(data)) {
       // An older run: rewrite it in the current format once; the next snapshot opens it.
       const upgraded = upgradeDoc(data)
@@ -256,8 +314,12 @@ export const useShareStore = defineStore('share', () => {
         upgrading = id
         status.value = 'connecting'
         // Keep who's in the run: the rewrite replaces the whole document.
-        const { owner, members: m } = data as { owner?: unknown; members?: unknown }
-        const access = { ...(owner ? { owner } : {}), ...(m ? { members: m } : {}) }
+        const d = record(data)
+        const access = Object.fromEntries(
+          ['owner', 'members', 'memberEmails', 'invites']
+            .filter((key) => d[key] !== undefined)
+            .map((key) => [key, d[key]]),
+        )
         remote.create(id, { ...upgraded, ...access }).catch((e: unknown) => {
           reset()
           fail(`Couldn't upgrade the shared run: ${message(e)}`)
@@ -269,6 +331,13 @@ export const useShareStore = defineStore('share', () => {
     }
     const local = localLeaves()
     known = docLeaves(data)
+    loaded.value = true
+    // Invited while watching: join, and editing unlocks.
+    const user = auth.user
+    if (user?.email && !isMember.value && !joining && inviteEmails.value.includes(user.email)) {
+      joining = true
+      void becomeMember(shareId.value!, user).finally(() => (joining = false))
+    }
     // Edits the server already has are saved.
     for (const [key, d] of dirty) {
       if (
@@ -348,13 +417,13 @@ export const useShareStore = defineStore('share', () => {
 
   /** Sends unsaved edits, one commit at a time; retries with backoff when offline. */
   async function flush() {
-    if (committing || !remote || !known || !shareId.value || !dirty.size) return
+    if (committing || !remote || !known || !shareId.value || !dirty.size || guest.value) return
     committing = true
     clearTimeout(retryTimer)
     retryTimer = undefined
     const id = shareId.value
     try {
-      while (dirty.size && shareId.value === id && known) {
+      while (dirty.size && shareId.value === id && known && !guest.value) {
         const local = localLeaves()
         const commits = [...dirty].map(([key, d]) => {
           const target = subtree(local, d.group)
@@ -407,6 +476,8 @@ export const useShareStore = defineStore('share', () => {
     } catch (e) {
       inFlight = new Set()
       if (shareId.value !== id) return
+      // No longer allowed to edit (e.g. the owner removed us): nothing to retry.
+      if (code(e) === 'permission-denied') return dropUnsaved()
       status.value = 'offline'
       error.value = `Couldn't save (${message(e)}). Retrying…`
       retryTimer = setTimeout(() => {
@@ -419,11 +490,17 @@ export const useShareStore = defineStore('share', () => {
     }
   }
 
-  /** Moves this tracker online as a new shared run and connects to it. */
-  async function start(): Promise<void> {
+  /**
+   * Moves this tracker online as a new shared run and connects to it. Only the owner and the
+   * `invites` (emails) can edit it.
+   */
+  async function start(invites: string[] = []): Promise<void> {
     if (!syncConfigured) return fail("Sharing isn't set up on this site.")
-    const user = await signedIn(start)
+    const user = await signedIn(() => start(invites))
     if (!user) return
+    const emails = [...new Set(invites.filter(isEmail).map(normalizeEmail))].filter(
+      (e) => e !== user.email,
+    )
     const id = randomShareId()
     status.value = 'connecting'
     error.value = null
@@ -433,6 +510,8 @@ export const useShareStore = defineStore('share', () => {
         ...toDoc(capture(stores)),
         owner: user.uid,
         members: { [user.uid]: user.name },
+        ...(user.email ? { memberEmails: { [user.uid]: user.email } } : {}),
+        invites: emails,
       })
     } catch (e) {
       return fail(`Couldn't create the share link: ${message(e)}`)
@@ -464,13 +543,15 @@ export const useShareStore = defineStore('share', () => {
       pendingRunId.value = id
       return fail('Sign in with Google to edit this shared run, or view it as a guest.')
     }
-    // Become a member (the link is the invitation); only members can edit a run.
+    // Become a member if invited; only members can edit a run.
     status.value = 'connecting'
     error.value = null
     try {
       remote = await getRemote()
-      await remote.join(id, user.uid, user.name)
+      await remote.join(id, user.uid, user.name, user.email)
     } catch (e) {
+      // Not invited: watch as a guest. (If the run doesn't exist, opening it says so.)
+      if (code(e) === 'permission-denied') return enter(id)
       showOwnRun()
       const denied = code(e) === 'permission-denied' || code(e) === 'not-found'
       return fail(
@@ -558,14 +639,51 @@ export const useShareStore = defineStore('share', () => {
 
   /**
    * Adds the signed-in user to the run's members, so they can edit. Already a member: no change.
-   * A run from before sign-in existed: this claims it.
+   * Not invited: they carry on watching (`spectator`). A run from before sign-in existed: this
+   * claims it.
    */
   async function becomeMember(id: string, user: User) {
     try {
       remote ??= await getRemote()
-      await remote.join(id, user.uid, user.name)
+      await remote.join(id, user.uid, user.name, user.email)
     } catch (e) {
-      if (shareId.value === id) error.value = `Couldn't join the shared run: ${message(e)}`
+      if (shareId.value === id && code(e) !== 'permission-denied') {
+        error.value = `Couldn't join the shared run: ${message(e)}`
+      }
+    }
+  }
+
+  /** Invites someone (by their Google email) to play in the run. Owner only. */
+  async function addInvite(email: string): Promise<boolean> {
+    const id = shareId.value
+    const normalized = normalizeEmail(email)
+    if (!id || !isOwner.value || !isEmail(normalized)) return false
+    if (inviteEmails.value.includes(normalized) || normalized === auth.user?.email) return true
+    try {
+      remote ??= await getRemote()
+      await remote.invite(id, normalized)
+      error.value = null
+      return true
+    } catch (e) {
+      error.value = `Couldn't invite ${normalized}: ${message(e)}`
+      return false
+    }
+  }
+
+  /**
+   * Removes a player and takes back their invite: they can only watch from now on. Owner only (and
+   * the owner can't remove themselves).
+   */
+  async function removeMember(uid: string): Promise<void> {
+    const id = shareId.value
+    const member = members.value.find((m) => m.uid === uid)
+    if (!id || !isOwner.value || !member || uid === owner.value) return
+    try {
+      remote ??= await getRemote()
+      await remote.removeMember(id, uid, member.email)
+      error.value = null
+    } catch (e) {
+      error.value = `Couldn't remove ${member.name}: ${message(e)}`
     }
   }
 
@@ -589,17 +707,24 @@ export const useShareStore = defineStore('share', () => {
         pendingRunId.value = null
         void next()
       } else if (uid && !before && shareId.value && auth.user) {
-        // A guest signed in: join, and editing unlocks.
+        // A guest signed in: join if invited, and editing unlocks.
         void becomeMember(shareId.value, auth.user)
-      } else if (!uid && before && shareId.value) {
-        // Signed out: keep watching the run as a guest.
-        dropUnsaved()
       }
+      if (uid !== before) notInvitedDismissed.value = false
     },
   )
 
+  // Can't edit any more (signed out, or the owner took back our invite): keep watching the run.
+  watch(guest, (now) => {
+    if (now) dropUnsaved()
+  })
+
   function dismissConflicts() {
     conflicts.value = []
+  }
+
+  function dismissNotInvited() {
+    notInvitedDismissed.value = true
   }
 
   /** On startup: opens the run in a `?run=` link. Without one, this is the own tracker. */
@@ -622,10 +747,19 @@ export const useShareStore = defineStore('share', () => {
     conflicts,
     members,
     owner,
+    loaded,
+    inviteEmails,
+    invites,
+    isOwner,
     canLeave,
     needsSignIn,
     pendingRunId,
     guest,
+    spectator,
+    notInvited,
+    dismissNotInvited,
+    addInvite,
+    removeMember,
     viewAsGuest,
     link,
     start,

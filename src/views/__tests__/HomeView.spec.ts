@@ -120,27 +120,20 @@ describe('HomeView', () => {
     return mountRunPage('/', { attach: true })
   }
 
-  it('goes to the tracker and scrolls to the next boss from another page', async () => {
-    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
+  it('only shows the next cap on the encounters page', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn<FetchStub>().mockResolvedValue({ ok: true, json: () => Promise.resolve(fakeRegion) }),
     )
-    const { wrapper, router } = await mountRunPage('/graveyard', { attach: true })
-    expect(wrapper.find('.rows').exists()).toBe(false)
+    const { wrapper, router } = await mountRunPage('/', { attach: true })
+    expect(wrapper.find('.next-cap').exists()).toBe(true)
 
-    await wrapper.get('button.next-cap').trigger('click')
-    await flushPromises()
-    expect(router.currentRoute.value.path).toBe('/')
-    expect(scroll.mock.contexts).toEqual([wrapper.get('[data-cap="cheren"]').element])
-
-    // Only once: going back and forth doesn't scroll again.
-    await router.push('/graveyard')
-    await router.push('/')
-    await flushPromises()
-    expect(scroll).toHaveBeenCalledTimes(1)
+    for (const page of ['/box', '/graveyard']) {
+      await router.push(page)
+      await flushPromises()
+      expect(wrapper.find('.next-cap').exists()).toBe(false)
+    }
     wrapper.unmount()
-    scroll.mockRestore()
   })
 
   it('keeps the party strips and header mounted when switching pages', async () => {

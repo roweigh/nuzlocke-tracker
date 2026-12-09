@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { mdiChartBar, mdiCog, mdiShareVariant } from '@mdi/js'
 import { formatSlug } from '@/api/pokeapi'
 import { TYPE_COLORS } from '@/data/typeColors'
@@ -19,6 +20,10 @@ const auth = useAuthStore()
 const progress = useProgressStore()
 const settings = useSettingsStore()
 const share = useShareStore()
+const route = useRoute()
+
+/** The next cap points into the encounter list, so it's only shown on that page. */
+const onEncounters = computed(() => route.meta.page === '')
 
 /** The share dialog, or the sign-in prompt when signed out. */
 const shareOpen = defineModel<boolean>('shareOpen', { default: false })
@@ -63,20 +68,22 @@ const nextCapTitle = computed(() => {
 <template>
   <div class="title-row">
     <h2 class="run-name">{{ settings.runName }}</h2>
-    <button
-      v-if="progress.nextCap"
-      type="button"
-      class="next-cap"
-      :class="{ 'no-type': settings.randomized }"
-      :style="{ '--type': TYPE_COLORS[progress.nextCap.specialty] ?? '#888' }"
-      :title="nextCapTitle"
-      @click="emit('scrollToNextCap')"
-    >
-      <span aria-live="polite">
-        Next cap · Lv {{ progress.nextCap.level }} · {{ progress.nextCap.name }}
-      </span>
-    </button>
-    <span v-else class="next-cap done" aria-live="polite">All caps cleared</span>
+    <template v-if="onEncounters">
+      <button
+        v-if="progress.nextCap"
+        type="button"
+        class="next-cap"
+        :class="{ 'no-type': settings.randomized }"
+        :style="{ '--type': TYPE_COLORS[progress.nextCap.specialty] ?? '#888' }"
+        :title="nextCapTitle"
+        @click="emit('scrollToNextCap')"
+      >
+        <span aria-live="polite">
+          Next cap · Lv {{ progress.nextCap.level }} · {{ progress.nextCap.name }}
+        </span>
+      </button>
+      <span v-else class="next-cap done" aria-live="polite">All caps cleared</span>
+    </template>
     <button
       v-if="syncProblem"
       type="button"

@@ -31,7 +31,7 @@ import { useEncountersStore } from './encounters'
 import { clearOwnRun, hasOwnRun } from './ownTracker'
 import { useProgressStore } from './progress'
 import { useSettingsStore } from './settings'
-import { currentRun, RUN_PARAM, setRunParam } from './trackerStorage'
+import { currentRun, runPath, setRunPath } from './trackerStorage'
 
 /** The shared run this tab has opened (sessionStorage): reloading reconnects without asking again. */
 export const SHARE_KEY = 'nuzlocke-tracker:share'
@@ -137,7 +137,7 @@ interface Dirty {
 
 /**
  * Live shared runs. "Create share link" uploads this tracker under a random ID; anyone opening
- * `?run=<id>` joins it.
+ * `/run/<id>` joins it.
  *
  * Saving is conflict-safe: every setting, tab, encounter and beaten boss is its own group, and an
  * edit is only written if the server still has what the editor last saw (compare-and-set). So two
@@ -216,11 +216,7 @@ export const useShareStore = defineStore('share', () => {
 
   const link = computed(() => {
     if (!shareId.value) return null
-    const url = new URL(window.location.href)
-    url.search = ''
-    url.hash = ''
-    url.searchParams.set(RUN_PARAM, shareId.value)
-    return url.toString()
+    return new URL(runPath(shareId.value), window.location.origin).toString()
   })
 
   let remote: Remote | null = null
@@ -252,7 +248,7 @@ export const useShareStore = defineStore('share', () => {
   /** Back to this browser's own tracker. */
   function showOwnRun() {
     setShareId(null)
-    setRunParam(null)
+    setRunPath(null)
     stores.settings.reload()
     stores.attempts.reload()
     stores.encounters.reload()
@@ -270,7 +266,7 @@ export const useShareStore = defineStore('share', () => {
     }
     const copy = capture(stores)
     setShareId(null)
-    setRunParam(null)
+    setRunPath(null)
     apply(stores, copy) // replaced, so the stores save it: now as the own tracker
     return true
   }
@@ -518,7 +514,7 @@ export const useShareStore = defineStore('share', () => {
     }
     setShareId(id)
     owner.value = user.uid
-    setRunParam(id)
+    setRunPath(id)
     clearOwnRun()
     await connect(id, () => {
       closeRun()
@@ -579,7 +575,7 @@ export const useShareStore = defineStore('share', () => {
   /** Opens a shared run in this browser tab, on its latest run. */
   async function enter(id: string): Promise<void> {
     setShareId(id)
-    setRunParam(id)
+    setRunPath(id)
     await connect(
       id,
       () => {
@@ -595,7 +591,7 @@ export const useShareStore = defineStore('share', () => {
     const id = shareId.value
     if (!id) return
     if (!syncConfigured) return fail("Sharing isn't set up on this site.")
-    setRunParam(id)
+    setRunPath(id)
     await auth.init()
     // Signed out: carry on as a guest (read-only).
     if (auth.user) await becomeMember(id, auth.user)
@@ -727,7 +723,7 @@ export const useShareStore = defineStore('share', () => {
     notInvitedDismissed.value = true
   }
 
-  /** On startup: opens the run in a `?run=` link. Without one, this is the own tracker. */
+  /** On startup: opens the run in a `/run/<id>` link. Without one, this is the own tracker. */
   async function init(): Promise<void> {
     const id = currentRun()
     if (id) return join(id) // reconnects if this tab was already in it

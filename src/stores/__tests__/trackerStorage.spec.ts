@@ -5,7 +5,15 @@ import { STORAGE_KEY, useEncountersStore, type Encounter } from '../encounters'
 import { hasOwnRun, migrateSharedStorage, OLD_BACKUP_KEY, OLD_SHARE_KEY } from '../ownTracker'
 import { PROGRESS_ATTEMPTS_KEY, PROGRESS_KEY, useProgressStore } from '../progress'
 import { SETTINGS_KEY, useSettingsStore } from '../settings'
-import { readSaved, setRunParam, writeSaved } from '../trackerStorage'
+import {
+  currentPage,
+  currentRun,
+  migrateRunQuery,
+  readSaved,
+  routePath,
+  setRunPath,
+  writeSaved,
+} from '../trackerStorage'
 
 const pair: Encounter = {
   status: 'caught',
@@ -15,37 +23,94 @@ const pair: Encounter = {
 beforeEach(() => {
   localStorage.clear()
   sessionStorage.clear()
-  setRunParam(null)
+  window.history.replaceState(null, '', '/')
   setActivePinia(createPinia())
 })
 
 describe('tracker storage', () => {
   it('keeps the own tracker and each shared run apart', () => {
     writeSaved('k', 'own')
-    setRunParam('A')
+    setRunPath('A')
     expect(readSaved('k')).toBeNull()
     writeSaved('k', 'a')
-    setRunParam('B')
+    setRunPath('B')
     expect(readSaved('k')).toBeNull()
 
-    setRunParam('A')
+    setRunPath('A')
     expect(readSaved('k')).toBe('a')
-    setRunParam(null)
+    setRunPath(null)
     expect(readSaved('k')).toBe('own')
   })
 
   it("leaves the own tracker's older data alone while in a shared run", () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ 'route-1': pair }))
     localStorage.setItem(PROGRESS_KEY, JSON.stringify({ beaten: ['cheren'] }))
-    setRunParam('A')
+    setRunPath('A')
     expect(useEncountersStore().encounters).toEqual({})
     expect(useProgressStore().beaten).toEqual([])
     expect(hasOwnRun()).toBe(true)
 
-    setRunParam(null)
+    setRunPath(null)
     setActivePinia(createPinia())
     expect(Object.keys(useEncountersStore().encounters)).toEqual(['route-1'])
     expect(useProgressStore().beaten).toEqual(['cheren'])
+  })
+})
+
+describe('run links', () => {
+  it('reads the run from /run/<id>', () => {
+    setRunPath('A')
+    expect(window.location.pathname).toBe('/run/A')
+    expect(currentRun()).toBe('A')
+    setRunPath(null)
+    expect(window.location.pathname).toBe('/')
+    expect(currentRun()).toBeNull()
+  })
+
+  it('moves an older ?run=<id> link to /run/<id>', () => {
+    window.history.replaceState(null, '', '/?run=A&x=1#top')
+    migrateRunQuery()
+    expect(window.location.pathname).toBe('/run/A')
+    expect(window.location.search).toBe('?x=1')
+    expect(window.location.hash).toBe('#top')
+    expect(currentRun()).toBe('A')
+  })
+
+  it('leaves other addresses alone', () => {
+    window.history.replaceState(null, '', '/?x=1')
+    migrateRunQuery()
+    expect(window.location.pathname).toBe('/')
+    expect(window.location.search).toBe('?x=1')
+    expect(currentRun()).toBeNull()
+  })
+
+  it('reads the page, in a shared run or not', () => {
+    window.history.replaceState(null, '', '/run/A/graveyard')
+    expect(currentRun()).toBe('A')
+    expect(currentPage()).toBe('graveyard')
+    window.history.replaceState(null, '', '/graveyard')
+    expect(currentRun()).toBeNull()
+    expect(currentPage()).toBe('graveyard')
+    window.history.replaceState(null, '', '/run/A/box')
+    expect(currentRun()).toBe('A')
+    expect(currentPage()).toBe('box')
+    window.history.replaceState(null, '', '/run/A')
+    expect(currentPage()).toBe('')
+  })
+
+  it('keeps the page when joining or leaving a run', () => {
+    window.history.replaceState(null, '', '/graveyard')
+    setRunPath('A')
+    expect(window.location.pathname).toBe('/run/A/graveyard')
+    setRunPath(null)
+    expect(window.location.pathname).toBe('/graveyard')
+  })
+
+  it('builds router paths', () => {
+    expect(routePath(null, '')).toBe('/')
+    expect(routePath(null, 'graveyard')).toBe('/graveyard')
+    expect(routePath('A', '')).toBe('/run/A')
+    expect(routePath('A', 'graveyard')).toBe('/run/A/graveyard')
   })
 })
 

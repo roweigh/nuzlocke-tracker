@@ -1,7 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
-import { createPinia } from 'pinia'
-import HomeView from '../HomeView.vue'
+import { flushPromises } from '@vue/test-utils'
 import RunSettingsDialog from '@/components/config/dialog/RunSettingsDialog.vue'
 import RunStatsDialog from '@/components/config/dialog/RunStatsDialog.vue'
 import ShareDialog from '@/components/config/dialog/ShareDialog.vue'
@@ -14,6 +12,7 @@ import { useAuthStore } from '@/stores/auth'
 import { B2W2_LEVEL_CAPS } from '@/data/progression/b2w2LevelCaps'
 import { useProgressStore } from '@/stores/progress'
 import { useEncountersStore } from '@/stores/encounters'
+import { mountRunPage } from './mountRunPage'
 
 type FetchStub = (url: string) => Promise<unknown>
 
@@ -66,8 +65,7 @@ describe('HomeView', () => {
       .fn<FetchStub>()
       .mockResolvedValue({ ok: true, json: () => Promise.resolve(fakeRegion) })
     vi.stubGlobal('fetch', fetchMock)
-    const wrapper = mount(HomeView, { global: { plugins: [createPinia()] } })
-    await flushPromises()
+    const { wrapper } = await mountRunPage()
 
     expect(fetchMock).toHaveBeenCalledWith(`${BASE_URL}/region/5`)
     // Species list is prefetched in the background for the encounter dialog.
@@ -90,8 +88,7 @@ describe('HomeView', () => {
       'fetch',
       vi.fn<FetchStub>().mockResolvedValue({ ok: true, json: () => Promise.resolve(fakeRegion) }),
     )
-    const wrapper = mount(HomeView, { global: { plugins: [createPinia()] } })
-    await flushPromises()
+    const { wrapper } = await mountRunPage()
 
     // Aspertia City, then Cheren's milestone, then the rest.
     const list = wrapper.get('.rows')
@@ -121,11 +118,47 @@ describe('HomeView', () => {
       'fetch',
       vi.fn<FetchStub>().mockResolvedValue({ ok: true, json: () => Promise.resolve(fakeRegion) }),
     )
-    const pinia = createPinia()
-    const wrapper = mount(HomeView, { global: { plugins: [pinia] }, attachTo: document.body })
-    await flushPromises()
-    return { wrapper, pinia }
+    return mountRunPage('/', { attach: true })
   }
+
+  it('goes to the tracker and scrolls to the next boss from another page', async () => {
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<FetchStub>().mockResolvedValue({ ok: true, json: () => Promise.resolve(fakeRegion) }),
+    )
+    const { wrapper, router } = await mountRunPage('/graveyard', { attach: true })
+    expect(wrapper.find('.rows').exists()).toBe(false)
+
+    await wrapper.get('button.next-cap').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/')
+    expect(scroll.mock.contexts).toEqual([wrapper.get('[data-cap="cheren"]').element])
+
+    // Only once: going back and forth doesn't scroll again.
+    await router.push('/graveyard')
+    await router.push('/')
+    await flushPromises()
+    expect(scroll).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+    scroll.mockRestore()
+  })
+
+  it('keeps the party strips and header mounted when switching pages', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<FetchStub>().mockResolvedValue({ ok: true, json: () => Promise.resolve(fakeRegion) }),
+    )
+    const { wrapper, pinia, router } = await mountRunPage('/', { attach: true })
+    useSettingsStore(pinia).soulLink = false
+    await flushPromises()
+    const strip = wrapper.get('.party-strips').element
+    await router.push('/graveyard')
+    await flushPromises()
+    expect(wrapper.get('.party-strips').element).toBe(strip)
+    expect(document.body.classList.contains('solo')).toBe(true)
+    wrapper.unmount()
+  })
 
   it('scrolls to the next boss when the next cap is clicked, not on load', async () => {
     const scroll = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
@@ -197,7 +230,7 @@ describe('HomeView', () => {
   })
 
   it('asks to sign in when opening a shared-run link signed out', async () => {
-    window.history.replaceState(null, '', `/?run=${'B'.repeat(20)}`)
+    window.history.replaceState(null, '', `/run/${'B'.repeat(20)}`)
     const { wrapper } = await mountHome()
     await flushPromises()
 
@@ -405,8 +438,7 @@ describe('HomeView', () => {
 
   it('shows an error when the request fails', async () => {
     vi.stubGlobal('fetch', vi.fn<FetchStub>().mockRejectedValue(new Error('network down')))
-    const wrapper = mount(HomeView, { global: { plugins: [createPinia()] } })
-    await flushPromises()
+    const { wrapper } = await mountRunPage()
 
     expect(wrapper.text()).toContain('network down')
     expect(wrapper.findAll('button').some((b) => b.text() === 'Retry')).toBe(true)

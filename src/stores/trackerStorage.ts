@@ -1,17 +1,56 @@
-/** A shared run's link: `?run=<id>`. Without it, the page shows this browser's own tracker. */
-export const RUN_PARAM = 'run'
+/**
+ * A shared run's link: `/run/<id>` (under the app's base path), optionally followed by a page
+ * (`/run/<id>/box`). Without it, the page shows this browser's own tracker (`/`, `/box`).
+ */
+const PATH = /^(?:run\/([^/]+)\/?)?(box|graveyard)?\/?$/
 
-/** The shared run in the address bar, if any. */
-export function currentRun(): string | null {
-  return new URLSearchParams(window.location.search).get(RUN_PARAM) || null
+/** A page of the app: the tracker (`''`), the box or the graveyard. */
+export type Page = '' | 'box' | 'graveyard'
+
+function parsePath(): { run: string | null; page: Page } {
+  const base = import.meta.env.BASE_URL
+  const path = window.location.pathname
+  const match = path.startsWith(base) ? PATH.exec(path.slice(base.length)) : null
+  if (!match) return { run: null, page: '' }
+  let run: string | null = null
+  try {
+    run = match[1] ? decodeURIComponent(match[1]) || null : null
+  } catch {
+    // Malformed ID: treated as no run.
+  }
+  return { run, page: (match[2] as Page | undefined) ?? '' }
 }
 
-/** Shows (or removes) `?run=<id>` in the address bar without reloading. */
-export function setRunParam(id: string | null) {
+/** The shared run in the address bar, if any. */
+export const currentRun = (): string | null => parsePath().run
+
+/** The page in the address bar. */
+export const currentPage = (): Page => parsePath().page
+
+/** A page's address for the router (without the base path), in a shared run or the own tracker. */
+export function routePath(id: string | null, page: Page = currentPage()): string {
+  const run = id ? `/run/${encodeURIComponent(id)}` : ''
+  return `${run}${page ? `/${page}` : ''}` || '/'
+}
+
+/** A page's full address (with the base path). Defaults to the page being shown. */
+export function runPath(id: string | null, page: Page = currentPage()): string {
+  return import.meta.env.BASE_URL + routePath(id, page).slice(1)
+}
+
+/** Shows `/run/<id>` (or the own tracker's address) in the address bar without reloading. */
+export function setRunPath(id: string | null) {
+  const { search, hash } = window.location
+  window.history.replaceState(window.history.state, '', runPath(id) + search + hash)
+}
+
+/** Older links were `?run=<id>`: moves them to `/run/<id>`. Call before the app starts. */
+export function migrateRunQuery() {
   const url = new URL(window.location.href)
-  if (id) url.searchParams.set(RUN_PARAM, id)
-  else url.searchParams.delete(RUN_PARAM)
-  window.history.replaceState(window.history.state, '', url)
+  const id = url.searchParams.get('run')
+  if (!id) return
+  url.searchParams.delete('run')
+  window.history.replaceState(window.history.state, '', runPath(id) + url.search + url.hash)
 }
 
 /**

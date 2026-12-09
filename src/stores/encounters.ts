@@ -343,6 +343,13 @@ export const useEncountersStore = defineStore('encounters', () => {
       .map(([slug, encounter]) => ({ slug, encounter })),
   )
 
+  /** Fainted pairs (the graveyard), in the order they were logged. */
+  const fallenMembers = computed(() =>
+    Object.entries(encounters.value)
+      .filter(([, e]) => e.status === 'fainted')
+      .map(([slug, encounter]) => ({ slug, encounter })),
+  )
+
   return {
     all,
     replaceAll,
@@ -357,6 +364,7 @@ export const useEncountersStore = defineStore('encounters', () => {
     setOutcome,
     partyMembers,
     boxMembers,
+    fallenMembers,
     addToParty,
     setParty,
     playerTwoCount,

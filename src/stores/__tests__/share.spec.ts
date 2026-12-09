@@ -250,8 +250,8 @@ describe('sharing', () => {
     const id = a.share.shareId!
     expect(isShareId(id)).toBe(true)
     expect(a.share.status).toBe('live')
-    expect(a.share.link).toBe(`${window.location.origin}/?run=${id}`)
-    expect(window.location.search).toBe(`?run=${id}`)
+    expect(a.share.link).toBe(`${window.location.origin}/run/${id}`)
+    expect(window.location.pathname).toBe(`/run/${id}`)
     expect(sessionStorage.getItem(SHARE_KEY)).toBe(id)
     const user = a.auth.user!
     expect(fake.docs.get(id)).toMatchObject({
@@ -464,7 +464,7 @@ describe('leaving and links', () => {
     expect(b.share.shareId).toBeNull()
     expect(b.slugs()).toEqual(['route-9'])
     expect(ownSlugs()).toEqual(['route-9'])
-    expect(window.location.search).toBe('')
+    expect(window.location.pathname).toBe('/')
 
     // No longer synced, either way.
     a.save('route-5', pair('pidove'))
@@ -492,7 +492,7 @@ describe('leaving and links', () => {
     expect(ownSlugs()).toEqual(['route-1'])
   })
 
-  it('shows your own tracker without ?run=, not the last shared run', async () => {
+  it('shows your own tracker without /run/<id>, not the last shared run', async () => {
     const { b, id } = await shareAndJoin()
     b.save('route-2', pair('snivy')) // saved to the shared run only
     await settle()
@@ -507,14 +507,14 @@ describe('leaving and links', () => {
     expect(plain.slugs()).toEqual(['route-9'])
 
     // The link still opens the run.
-    window.history.replaceState(null, '', `/?run=${id}`)
+    window.history.replaceState(null, '', `/run/${id}`)
     const linked = device()
     await linked.share.init()
     await settle()
     expect(linked.slugs()).toEqual(['route-1', 'route-2'])
   })
 
-  it('shows an empty tracker without ?run= after sharing yours', async () => {
+  it('shows an empty tracker without /run/<id> after sharing yours', async () => {
     const a = device()
     a.save('route-1', pair('patrat'))
     await a.share.start()
@@ -534,12 +534,12 @@ describe('leaving and links', () => {
     await settle()
 
     for (const id of ['bad', 'x'.repeat(20)]) {
-      window.history.replaceState(null, '', `/?run=${id}`)
+      window.history.replaceState(null, '', `/run/${id}`)
       const b = device()
       await b.share.init()
       await settle()
       expect(b.share.status).toBe('error')
-      expect(window.location.search).toBe('')
+      expect(window.location.pathname).toBe('/')
       expect(b.slugs()).toEqual(['route-9'])
     }
   })
@@ -553,7 +553,7 @@ describe('leaving and links', () => {
     expect(b.share.status).toBe('error')
     expect(b.share.error).toMatch(/doesn't exist/)
     expect(b.share.shareId).toBeNull()
-    expect(window.location.search).toBe('')
+    expect(window.location.pathname).toBe('/')
     expect(b.slugs()).toEqual(['route-9'])
   })
 
@@ -619,14 +619,14 @@ describe('leaving and links', () => {
     const id = a.share.shareId!
 
     newBrowser()
-    window.history.replaceState(null, '', `/?run=${id}`)
+    window.history.replaceState(null, '', `/run/${id}`)
     const b = device({ signedOut: true })
     await b.share.init()
     await settle()
     expect(b.share.needsSignIn).toBe(true)
     expect(b.share.error).toMatch(/Sign in/)
     expect(b.slugs()).toEqual([])
-    expect(window.location.search).toBe(`?run=${id}`)
+    expect(window.location.pathname).toBe(`/run/${id}`)
 
     await b.signIn()
     await settle()
@@ -752,7 +752,7 @@ describe('leaving and links', () => {
     expect(c.share.error).toBe("You don't have access to this shared run.")
   })
 
-  it('joins from ?run= on startup, and reconnects after a reload', async () => {
+  it('joins from /run/<id> on startup, and reconnects after a reload', async () => {
     const a = device()
     a.save('route-1', pair('patrat'))
     await a.share.start()
@@ -760,7 +760,7 @@ describe('leaving and links', () => {
     const id = a.share.shareId!
 
     newBrowser()
-    window.history.replaceState(null, '', `/?run=${id}`)
+    window.history.replaceState(null, '', `/run/${id}`)
     const b = device()
     await b.share.init()
     await settle()
@@ -774,7 +774,7 @@ describe('leaving and links', () => {
     await reloaded.share.init()
     await settle()
     expect(reloaded.share.status).toBe('live')
-    expect(window.location.search).toBe(`?run=${id}`)
+    expect(window.location.pathname).toBe(`/run/${id}`)
   })
 })
 

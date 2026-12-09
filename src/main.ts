@@ -6,7 +6,9 @@ import { createPinia } from 'pinia'
 import App from './App.vue'
 import router from './router'
 import { migrateSharedStorage } from './stores/ownTracker'
+import { migrateRunQuery } from './stores/trackerStorage'
 
+migrateRunQuery()
 migrateSharedStorage()
 
 const app = createApp(App)

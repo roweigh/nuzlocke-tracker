@@ -93,7 +93,7 @@ describe('ShareDialog', () => {
     const wrapper = await mountDialog()
 
     const link = wrapper.get<HTMLInputElement>('input.link').element.value
-    expect(link).toBe(`${window.location.origin}/?run=${'A'.repeat(20)}`)
+    expect(link).toBe(`${window.location.origin}/run/${'A'.repeat(20)}`)
 
     await wrapper.get('button.copy').trigger('click')
     await flushPromises()

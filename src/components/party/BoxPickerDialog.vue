@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { PARTY_LIMIT, useEncountersStore } from '@/stores/encounters'
+import { usePartyPicker } from '@/composables/usePartyPicker'
+import { useEncountersStore } from '@/stores/encounters'
 import { useSettingsStore } from '@/stores/settings'
 import BaseDialog from '../base/BaseDialog.vue'
 import PairGrid from './PairGrid.vue'
@@ -23,23 +23,7 @@ const emit = defineEmits<{
 const store = useEncountersStore()
 const settings = useSettingsStore()
 
-// --- Selection --------------------------------------------------------------------------------
-/** Selected pairs' slugs, in click order. */
-const selected = ref<string[]>([])
-/** Free party slots. */
-const room = computed(() => PARTY_LIMIT - store.partyCount)
-const full = computed(() => selected.value.length >= room.value)
-
-const isSelected = (slug: string) => selected.value.includes(slug)
-
-function toggle(slug: string) {
-  if (isSelected(slug)) selected.value = selected.value.filter((s) => s !== slug)
-  else if (!full.value) selected.value = [...selected.value, slug]
-}
-
-const confirmLabel = computed(() =>
-  selected.value.length > 1 ? `Add ${selected.value.length} to party` : 'Add to party',
-)
+const { selected, full, toggle, addLabel, countText } = usePartyPicker()
 
 function confirm() {
   if (selected.value.length) emit('add', [...selected.value])
@@ -52,7 +36,7 @@ function confirm() {
     width="40rem"
     close-text="Cancel"
     :confirm="store.boxMembers.length > 0"
-    :confirm-text="confirmLabel"
+    :confirm-text="addLabel"
     :confirm-disabled="!selected.length"
     @confirm="confirm"
     @close="emit('close')"
@@ -71,7 +55,7 @@ function confirm() {
 
     <template #footer>
       <span v-if="store.boxMembers.length" class="count" aria-live="polite">
-        {{ selected.length }} selected · {{ room }} free {{ room === 1 ? 'slot' : 'slots' }}
+        {{ countText }}
       </span>
     </template>
   </BaseDialog>

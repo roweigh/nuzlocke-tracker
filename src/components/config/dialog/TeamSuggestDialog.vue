@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import { formatSlug, getPokemonTypes, iconUrl } from '@/api/pokeapi'
+import { computed, ref } from 'vue'
+import { formatSlug, iconUrl } from '@/api/pokeapi'
+import { useFullTypes } from '@/composables/useFullTypes'
 import { suggestTeams, type SuggestedTeam } from '@/data/teamSuggestions'
 import { TYPES } from '@/data/typeChart'
 import { useEncountersStore } from '@/stores/encounters'
@@ -57,10 +58,6 @@ const coverage = computed(() => ranking.value === 'coverage')
 const rankingSummary = computed(() => RANKINGS.find((r) => r.value === ranking.value)!.summary)
 
 // --- Full types, for defensive coverage (encounters only keep the primary type) ---------------
-const fullTypes = ref(new Map<number, string[]>())
-const typesLoading = ref(false)
-const typesFailed = ref(0)
-
 /** Species of every caught Pokémon that counts towards a team. */
 const caughtSpecies = computed(() => {
   const ids = new Set<number>()
@@ -74,36 +71,18 @@ const caughtSpecies = computed(() => {
   return [...ids]
 })
 
-watch(
-  [coverage, caughtSpecies],
-  async ([on, ids]) => {
-    const missing = ids.filter((id) => !fullTypes.value.has(id))
-    if (!on || !missing.length) return
-    typesLoading.value = true
-    const loaded = await Promise.allSettled(missing.map((id) => getPokemonTypes(id)))
-    const next = new Map(fullTypes.value)
-    let failed = 0
-    loaded.forEach((r, i) => {
-      if (r.status === 'fulfilled')
-        next.set(
-          missing[i]!,
-          r.value.map((t) => t.name),
-        )
-      else failed++
-    })
-    fullTypes.value = next
-    typesFailed.value = failed
-    typesLoading.value = false
-  },
-  { immediate: true },
-)
+const {
+  typesOf,
+  loading: typesLoading,
+  failed: typesFailed,
+} = useFullTypes(caughtSpecies, coverage)
 
 const result = computed(() =>
   suggestTeams(candidates.value, {
     players: settings.players,
     rank: ranking.value,
     party: partySlugs.value,
-    typesOf: (id) => fullTypes.value.get(id),
+    typesOf,
   }),
 )
 

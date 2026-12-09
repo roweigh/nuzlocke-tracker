@@ -241,6 +241,18 @@ const ownSlugs = () => {
 }
 
 describe('sharing', () => {
+  it('links to the encounters page when shared from another page', async () => {
+    window.history.replaceState(null, '', '/graveyard')
+    const a = device()
+    a.save('route-1', pair('patrat'))
+    await a.share.start()
+    await settle()
+
+    const id = a.share.shareId!
+    expect(window.location.pathname).toBe(`/run/${id}/graveyard`)
+    expect(a.share.link).toBe(`${window.location.origin}/run/${id}`)
+  })
+
   it('creates a link with a random ID and goes live', async () => {
     const a = device()
     a.save('route-1', pair('patrat'))

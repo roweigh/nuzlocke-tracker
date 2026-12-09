@@ -214,9 +214,10 @@ export const useShareStore = defineStore('share', () => {
     () => !!shareId.value && isMember.value && !isOwner.value && status.value !== 'connecting',
   )
 
+  /** The run's link, always to its encounters page, whichever page it's shared from. */
   const link = computed(() => {
     if (!shareId.value) return null
-    return new URL(runPath(shareId.value), window.location.origin).toString()
+    return new URL(runPath(shareId.value, ''), window.location.origin).toString()
   })
 
   let remote: Remote | null = null

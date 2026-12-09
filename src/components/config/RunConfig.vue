@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { mdiAccountGroup, mdiChartBar, mdiCog, mdiShareVariant } from '@mdi/js'
+import { mdiChartBar, mdiCog, mdiShareVariant } from '@mdi/js'
 import { formatSlug } from '@/api/pokeapi'
 import { TYPE_COLORS } from '@/data/typeColors'
 import { useAuthStore } from '@/stores/auth'
@@ -12,7 +12,6 @@ import RunSettingsDialog from './dialog/RunSettingsDialog.vue'
 import RunStatsDialog from './dialog/RunStatsDialog.vue'
 import ShareDialog from './dialog/ShareDialog.vue'
 import SignInDialog from './dialog/SignInDialog.vue'
-import TeamSuggestDialog from './dialog/TeamSuggestDialog.vue'
 
 const emit = defineEmits<{ scrollToNextCap: [] }>()
 
@@ -25,7 +24,6 @@ const share = useShareStore()
 const shareOpen = defineModel<boolean>('shareOpen', { default: false })
 const settingsOpen = ref(false)
 const statsOpen = ref(false)
-const suggestOpen = ref(false)
 
 // Opening a shared run (or reconnecting) while signed out: show the sign-in prompt.
 // Immediate, as sign-in may already be needed by the time the region has loaded and this mounts.
@@ -97,12 +95,6 @@ const nextCapTitle = computed(() => {
         @click="shareOpen = true"
       />
       <BaseIconButton
-        class="suggest-team"
-        :icon="mdiAccountGroup"
-        label="Suggest team"
-        @click="suggestOpen = true"
-      />
-      <BaseIconButton
         class="run-stats"
         :icon="mdiChartBar"
         label="Run stats"
@@ -122,7 +114,6 @@ const nextCapTitle = computed(() => {
     <SignInDialog v-if="share.configured && !auth.user" @close="shareOpen = false" />
     <ShareDialog v-else @close="shareOpen = false" />
   </template>
-  <TeamSuggestDialog v-if="suggestOpen" @close="suggestOpen = false" />
   <RunStatsDialog v-if="statsOpen" @close="statsOpen = false" />
   <RunSettingsDialog v-if="settingsOpen" @close="settingsOpen = false" />
 </template>

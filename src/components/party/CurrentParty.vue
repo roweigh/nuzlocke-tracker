@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { mdiAccountGroup } from '@mdi/js'
 import { formatSlug } from '@/api/pokeapi'
 
 import { PARTY_LIMIT, useEncountersStore } from '@/stores/encounters'
@@ -7,6 +8,8 @@ import { useSettingsStore } from '@/stores/settings'
 import { useShareStore } from '@/stores/share'
 
 import type { Clash } from '../PokemonSprite.vue'
+import BaseIconButton from '../base/BaseIconButton.vue'
+import TeamSuggestDialog from '../config/dialog/TeamSuggestDialog.vue'
 import BoxPickerDialog from './BoxPickerDialog.vue'
 import PartySlot from './PartySlot.vue'
 
@@ -16,6 +19,7 @@ const share = useShareStore()
 
 const props = defineProps<{ player: 0 | 1 }>() // 0 = left strip (player 1), 1 = right strip (player 2).
 const addPartyDialog = ref(false)
+const suggestOpen = ref(false)
 
 const name = computed(() => settings.displayName(props.player))
 const position = computed(() => (props.player === 0 ? 'left' : 'right'))
@@ -77,9 +81,18 @@ function onAdd(slugs: string[]) {
     @add="onAdd"
     @close="addPartyDialog = false"
   />
+  <TeamSuggestDialog v-if="suggestOpen" @close="suggestOpen = false" />
 
   <aside :class="`flex-col party-strip ${position}`">
-    <div class="strip-name">{{ name }}</div>
+    <div class="strip-head">
+      <span class="strip-name">{{ name }}</span>
+      <BaseIconButton
+        class="suggest-team"
+        :icon="mdiAccountGroup"
+        label="Suggest team"
+        @click="suggestOpen = true"
+      />
+    </div>
 
     <ol class="slots">
       <PartySlot
@@ -102,8 +115,23 @@ function onAdd(slugs: string[]) {
   background: var(--color-background);
 }
 
+/* The player's name, with the suggest-team button at the end of the row. */
+.strip-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem;
+}
+
+/* Full size like the other icon buttons; overhangs the row so the name line stays short. */
+.strip-head .suggest-team {
+  flex: none;
+  margin-block: -0.5rem;
+}
+
 /* The player's name: small and uppercase. */
 .strip-name {
+  min-width: 0;
   overflow: hidden;
   font-size: var(--text-xs);
   font-weight: 600;

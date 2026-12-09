@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia, type Pinia } from 'pinia'
 import CurrentParty from '../CurrentParty.vue'
 import BoxPickerDialog from '../BoxPickerDialog.vue'
+import TeamSuggestDialog from '@/components/config/dialog/TeamSuggestDialog.vue'
 import { getPokemonTypes } from '@/api/pokeapi'
 import { useEncountersStore, type Encounter } from '@/stores/encounters'
 import { useSettingsStore } from '@/stores/settings'
@@ -83,6 +84,18 @@ describe('CurrentParty', () => {
     expect(wrapper.findAll('.slot.empty')).toHaveLength(6)
     // Empty slots show a Poké Ball placeholder.
     expect(wrapper.findAll('.slot.empty svg')).toHaveLength(6)
+  })
+
+  it('opens suggested teams from the button at the end of the name row', async () => {
+    const wrapper = mountStrip(1)
+    const head = wrapper.get('.strip-head')
+    expect(head.get('.strip-name').text()).toBe('Sam')
+    expect(head.element.lastElementChild!.classList.contains('suggest-team')).toBe(true)
+    expect(wrapper.findComponent(TeamSuggestDialog).exists()).toBe(false)
+
+    await head.get('button.suggest-team').trigger('click')
+    expect(wrapper.findComponent(TeamSuggestDialog).exists()).toBe(true)
+    wrapper.unmount()
   })
 
   it("fills slots in join order with that player's Pokémon", async () => {

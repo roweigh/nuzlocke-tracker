@@ -4,7 +4,6 @@ import RunSettingsDialog from '@/components/config/dialog/RunSettingsDialog.vue'
 import RunStatsDialog from '@/components/config/dialog/RunStatsDialog.vue'
 import ShareDialog from '@/components/config/dialog/ShareDialog.vue'
 import SignInDialog from '@/components/config/dialog/SignInDialog.vue'
-import TeamSuggestDialog from '@/components/config/dialog/TeamSuggestDialog.vue'
 import { BASE_URL, clearCache } from '@/api/pokeapi'
 import { useSettingsStore } from '@/stores/settings'
 import { useShareStore } from '@/stores/share'
@@ -195,6 +194,8 @@ describe('HomeView', () => {
 
     const strips = wrapper.findAll('aside.party-strip')
     expect(strips.map((s) => s.get('.strip-name').text())).toEqual(['Player 1', 'Player 2'])
+    // Each strip can open the suggested teams.
+    expect(strips.map((s) => s.find('button.suggest-team').exists())).toEqual([true, true])
     expect(document.body.classList.contains('solo')).toBe(false)
     wrapper.unmount()
   })
@@ -208,7 +209,6 @@ describe('HomeView', () => {
     expect(actions.classList.contains('title-actions')).toBe(true)
     expect([...actions.children].map((b) => b.classList[1])).toEqual([
       'share-run',
-      'suggest-team',
       'run-stats',
       'run-settings',
     ])
@@ -347,15 +347,6 @@ describe('HomeView', () => {
     expect(wrapper.get('.conflict-notice').text()).toContain('Route 4 (Run 1)')
     await wrapper.get('.conflict-notice .dismiss').trigger('click')
     expect(wrapper.find('.conflict-notice').exists()).toBe(false)
-    wrapper.unmount()
-  })
-
-  it('opens team suggestions from the people button', async () => {
-    const { wrapper } = await mountHome()
-    expect(wrapper.findComponent(TeamSuggestDialog).exists()).toBe(false)
-
-    await wrapper.get('button.suggest-team').trigger('click')
-    expect(wrapper.findComponent(TeamSuggestDialog).exists()).toBe(true)
     wrapper.unmount()
   })
 

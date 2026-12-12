@@ -30,7 +30,7 @@ const heading = computed(() => {
 const culpritPlayer = computed(() => settings.displayName(props.faintedBy))
 
 // Legendary/mythical check (PokéAPI species flags). Not needed for Roweigh, who always gets the
-// unlucky GIF; while it loads the GIF waits, so it doesn't flash the donkey first.
+// unlucky GIF; while it loads the GIF waits, so it doesn't flash the sandwich first.
 const legendary = ref(false)
 const checking = ref(!isUnluckyPlayer(culpritPlayer.value))
 
@@ -49,7 +49,7 @@ onMounted(async () => {
       legendary.value = flags.legendary || flags.mythical
     }
   } catch {
-    // Unknown: treat as a regular Pokémon (donkey).
+    // Unknown: treat as a regular Pokémon (sandwich).
   } finally {
     checking.value = false
   }

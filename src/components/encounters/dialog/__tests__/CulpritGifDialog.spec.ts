@@ -52,11 +52,11 @@ const mountDialog = async (faintedBy: 0 | 1, e: Encounter) => {
 const src = (w: Awaited<ReturnType<typeof mountDialog>>) => w.get('img.gif').attributes('src')
 
 describe('culpritGif', () => {
-  it('picks unlucky for Roweigh, then sandwich for legendaries, then donkey', () => {
+  it('picks unlucky for Roweigh, then donkey for legendaries, then sandwich', () => {
     expect(culpritGif('Roweigh').src).toMatch(/\/gifs\/unlucky\.gif$/)
     expect(culpritGif('  roWEIGH ', true).src).toMatch(/\/gifs\/unlucky\.gif$/)
-    expect(culpritGif('Sam', true).src).toMatch(/\/gifs\/sandwich\.gif$/)
-    expect(culpritGif('Sam').src).toMatch(/\/gifs\/donkey\.gif$/)
+    expect(culpritGif('Sam', true).src).toMatch(/\/gifs\/donkey\.gif$/)
+    expect(culpritGif('Sam').src).toMatch(/\/gifs\/sandwich\.gif$/)
   })
 })
 
@@ -70,25 +70,25 @@ describe('CulpritGifDialog', () => {
     expect(getSpeciesFlags).not.toHaveBeenCalled()
   })
 
-  it("shows the sandwich for someone else's legendary", async () => {
+  it("shows the donkey for someone else's legendary", async () => {
     const wrapper = await mountDialog(1, pair(['patrat', 504], ['raikou', 243]))
 
     expect(wrapper.get('h3').text()).toBe("Sam's Raikou fainted.")
-    expect(src(wrapper)).toMatch(/\/gifs\/sandwich\.gif$/)
+    expect(src(wrapper)).toMatch(/\/gifs\/donkey\.gif$/)
     expect(getSpeciesFlags).toHaveBeenCalledWith(243)
   })
 
   it('counts mythicals as legendary', async () => {
     const wrapper = await mountDialog(1, pair(['patrat', 504], ['victini', 494]))
-    expect(src(wrapper)).toMatch(/\/gifs\/sandwich\.gif$/)
-  })
-
-  it("shows the donkey for someone else's regular Pokémon", async () => {
-    const wrapper = await mountDialog(1, pair(['patrat', 504], ['purrloin', 509]))
     expect(src(wrapper)).toMatch(/\/gifs\/donkey\.gif$/)
   })
 
-  it('waits for the check before showing a GIF, and falls back to donkey if it fails', async () => {
+  it("shows the sandwich for someone else's regular Pokémon", async () => {
+    const wrapper = await mountDialog(1, pair(['patrat', 504], ['purrloin', 509]))
+    expect(src(wrapper)).toMatch(/\/gifs\/sandwich\.gif$/)
+  })
+
+  it('waits for the check before showing a GIF, and falls back to sandwich if it fails', async () => {
     let fail!: (e: Error) => void
     vi.mocked(getSpeciesFlags).mockImplementation(() => new Promise((_, reject) => (fail = reject)))
     const wrapper = mount(CulpritGifDialog, {
@@ -101,7 +101,7 @@ describe('CulpritGifDialog', () => {
 
     fail(new Error('offline'))
     await flushPromises()
-    expect(src(wrapper)).toMatch(/\/gifs\/donkey\.gif$/)
+    expect(src(wrapper)).toMatch(/\/gifs\/sandwich\.gif$/)
   })
 
   it('says which file to add if the GIF is missing', async () => {
@@ -109,7 +109,9 @@ describe('CulpritGifDialog', () => {
     await wrapper.get('img.gif').trigger('error')
 
     expect(wrapper.find('img.gif').exists()).toBe(false)
-    expect(wrapper.get('.gif.placeholder').text()).toBe('GIF goes here: add public/gifs/donkey.gif')
+    expect(wrapper.get('.gif.placeholder').text()).toBe(
+      'GIF goes here: add public/gifs/sandwich.gif',
+    )
   })
 
   it('closes on OK', async () => {

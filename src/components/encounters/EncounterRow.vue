@@ -8,8 +8,9 @@ import {
   type Encounter,
   type Outcome,
   type PlayerPokemon,
+  type FaintedBy,
 } from '@/stores/encounters'
-import { useSettingsStore } from '@/stores/settings'
+import { useSettingsStore, type Player } from '@/stores/settings'
 import { useShareStore } from '@/stores/share'
 
 import BaseIconButton from '../base/BaseIconButton.vue'
@@ -21,7 +22,6 @@ import FaintedByDialog from './dialog/FaintedByDialog.vue'
 import CulpritGifDialog from './dialog/CulpritGifDialog.vue'
 
 const props = defineProps<{
-  index: number
   name: string
   slug: string
 }>()
@@ -53,14 +53,10 @@ const currentOutcome = computed<Outcome | undefined>(() =>
   encounter.value?.status === 'fainted' ? 'fainted' : placement.value,
 )
 
-const RED = 'hsl(0, 65%, 48%)'
-const GREEN = 'hsl(150, 60%, 35%)'
-const BLUE = 'hsl(210, 25%, 50%)'
-
 const OUTCOMES: { outcome: Outcome; label: string; icon: string; color: string }[] = [
-  { outcome: 'fainted', label: 'Kill', icon: mdiSkull, color: RED },
-  { outcome: 'party', label: 'Add to party', icon: mdiPokeball, color: GREEN },
-  { outcome: 'box', label: 'Add to box', icon: mdiPackageVariant, color: BLUE },
+  { outcome: 'fainted', label: 'Kill', icon: mdiSkull, color: 'var(--color-dead)' },
+  { outcome: 'party', label: 'Add to party', icon: mdiPokeball, color: 'var(--color-alive)' },
+  { outcome: 'box', label: 'Add to box', icon: mdiPackageVariant, color: 'var(--color-boxed)' },
 ]
 
 /**
@@ -127,7 +123,7 @@ function onOutcome(outcome: Outcome) {
   else store.setOutcome(props.slug, outcome)
 }
 
-function onFaintedBy(faintedBy: 0 | 1 | 'shared') {
+function onFaintedBy(faintedBy: FaintedBy) {
   const ask = askFainted.value
   askFainted.value = null
   if (!ask) return
@@ -139,10 +135,10 @@ function onFaintedBy(faintedBy: 0 | 1 | 'shared') {
 }
 
 /** The joke GIF popup shown after picking who fainted. */
-const gifFor = ref<{ encounter: Encounter; faintedBy: 0 | 1 } | null>(null)
+const gifFor = ref<{ encounter: Encounter; faintedBy: Player } | null>(null)
 
 // --- Per-Pokémon editor (opened by clicking a panel sprite) ----------------------------------
-const editingSide = ref<0 | 1 | null>(null)
+const editingSide = ref<Player | null>(null)
 
 function onSavePokemon(pokemon: PlayerPokemon, nickname: string | undefined) {
   const e = encounter.value
@@ -201,27 +197,16 @@ function onSavePokemon(pokemon: PlayerPokemon, nickname: string | undefined) {
     <div v-if="encounter && expanded" :id="panelId" class="panel">
       <div class="pair-layout" :class="{ solo: !settings.soulLink }">
         <EncounterMon
+          v-for="i in settings.players"
+          :key="i"
           :dead="grayscale"
-          :pokemon="encounter.players[0]"
+          :pokemon="encounter.players[i]"
           :nickname="encounter.nickname"
-          :culprit="encounter.faintedBy === 0"
-          :player="settings.displayName(0)"
-          :side="0"
+          :culprit="encounter.faintedBy === i"
+          :player="settings.displayName(i)"
+          :side="i"
           :readonly="readonly"
-          @edit="editingSide = 0"
-          @rename="onRename"
-        />
-
-        <EncounterMon
-          v-if="settings.soulLink"
-          :dead="grayscale"
-          :pokemon="encounter.players[1]"
-          :nickname="encounter.nickname"
-          :culprit="encounter.faintedBy === 1"
-          :player="settings.displayName(1)"
-          :side="1"
-          :readonly="readonly"
-          @edit="editingSide = 1"
+          @edit="editingSide = i"
           @rename="onRename"
         />
 
@@ -243,7 +228,7 @@ function onSavePokemon(pokemon: PlayerPokemon, nickname: string | undefined) {
             class="qa clear"
             :icon="mdiDelete"
             label="Clear encounter"
-            :color="RED"
+            color="var(--color-dead)"
             @click="store.remove(slug)"
           />
         </span>
@@ -296,8 +281,8 @@ function onSavePokemon(pokemon: PlayerPokemon, nickname: string | undefined) {
 
 .header {
   display: grid;
-  /* Equal side columns keep the name centred whatever the sprites' width. */
-  grid-template-columns: 1fr auto 1fr;
+  /* The name starts the row, leaving the room on the right for the sprites and actions. */
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: 0.75rem;
   width: 100%;
@@ -314,17 +299,24 @@ function onSavePokemon(pokemon: PlayerPokemon, nickname: string | undefined) {
   cursor: pointer;
 }
 
-/* Solo runs: the name starts the row, leaving the room on the right for the sprite and actions. */
-.header.start {
-  grid-template-columns: auto minmax(0, 1fr);
-}
-
-.header.start .side-left {
+.side-left {
   display: none;
 }
 
-.header.start .name {
-  text-align: left;
+/* Wide soul-link rows: the name is centred; equal side columns keep it there whatever the sprites'
+   width. (On phones a centred name would push the actions off the screen.) */
+@media (width > 640px) {
+  .header:not(.start) {
+    grid-template-columns: 1fr auto 1fr;
+  }
+
+  .header:not(.start) .side-left {
+    display: block;
+  }
+
+  .header:not(.start) .name {
+    text-align: center;
+  }
 }
 
 .header.clickable:hover {
@@ -332,19 +324,12 @@ function onSavePokemon(pokemon: PlayerPokemon, nickname: string | undefined) {
 }
 
 button:focus-visible {
-  outline: 2px solid hsla(160, 100%, 37%, 1);
+  outline: 2px solid var(--color-accent);
   outline-offset: -2px;
-}
-
-.index {
-  min-width: 1.75rem;
-  opacity: 0.6;
-  font-variant-numeric: tabular-nums;
 }
 
 .name {
   font-weight: 600;
-  text-align: center;
 }
 
 /* Sprites sit right after the name; the expand/add button is pushed to the far edge. */
@@ -438,21 +423,6 @@ button:focus-visible {
     's0 .'
     's0 i0'
     's0 .';
-}
-
-/* Phones: a centred name would push the actions off the screen, so it starts the row. */
-@media (max-width: 640px) {
-  .header {
-    grid-template-columns: auto minmax(0, 1fr);
-  }
-
-  .header .side-left {
-    display: none;
-  }
-
-  .header .name {
-    text-align: left;
-  }
 }
 
 /* Narrow screens: no room between the natures, so the actions go underneath. */

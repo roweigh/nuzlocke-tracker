@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { suggestTeams, type Candidate } from '../teamSuggestions'
-import type { Encounter } from '@/stores/encounters'
+import { suggestTeams } from '../teamSuggestions'
+import type { Encounter, PairMember } from '@/stores/encounters'
 
 /** A caught pair: [type, level] for each player (level optional). */
 const pair = (
@@ -8,7 +8,7 @@ const pair = (
   a: [string, number?],
   b: [string, number?] | null = null,
   status: Encounter['status'] = 'caught',
-): Candidate => ({
+): PairMember => ({
   slug,
   encounter: {
     status,
@@ -23,7 +23,7 @@ const SOLO = { players: [0] as (0 | 1)[] }
 const LINK = { players: [0, 1] as (0 | 1)[] }
 
 /** Every primary type in a team (all active players). */
-const typesOf = (slugs: string[], pool: Candidate[], players: (0 | 1)[]) =>
+const typesOf = (slugs: string[], pool: PairMember[], players: (0 | 1)[]) =>
   slugs.flatMap((s) =>
     players.map((i) => pool.find((c) => c.slug === s)!.encounter.players[i]!.primaryType),
   )
@@ -139,7 +139,7 @@ describe('suggestTeams', () => {
     /** A solo candidate whose Pokémon has these full types (looked up by species id). */
     const FULL: Record<number, string[]> = {}
     let nextId = 100
-    const mon = (slug: string, types: string[], level = 10): Candidate => {
+    const mon = (slug: string, types: string[], level = 10): PairMember => {
       const id = nextId++
       FULL[id] = types
       return {
@@ -190,7 +190,7 @@ describe('suggestTeams', () => {
     })
 
     it("scores each soul-link player's side and adds them up", () => {
-      const pair2 = (slug: string, a: string[], b: string[]): Candidate => {
+      const pair2 = (slug: string, a: string[], b: string[]): PairMember => {
         const [x, y] = [nextId++, nextId++]
         FULL[x] = a
         FULL[y] = b

@@ -5,7 +5,6 @@
 export interface JokeGif {
   src: string
   alt: string
-  caption: string
 }
 
 /**
@@ -17,9 +16,9 @@ export const UNLUCKY_PLAYER = 'Roweigh'
 const gif = (file: string) => `${import.meta.env.BASE_URL}gifs/${file}`
 
 export const CULPRIT_GIFS: Record<'unlucky' | 'sandwich' | 'donkey', JokeGif> = {
-  unlucky: { src: gif('unlucky.gif'), alt: 'Unlucky', caption: '' },
-  sandwich: { src: gif('sandwich.gif'), alt: 'Sandwich', caption: '' },
-  donkey: { src: gif('donkey.gif'), alt: 'Donkey', caption: '' },
+  unlucky: { src: gif('unlucky.gif'), alt: 'Unlucky' },
+  sandwich: { src: gif('sandwich.gif'), alt: 'Sandwich' },
+  donkey: { src: gif('donkey.gif'), alt: 'Donkey' },
 }
 
 /** Whether this player is the unlucky one (Roweigh, any case). */

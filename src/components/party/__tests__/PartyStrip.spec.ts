@@ -13,15 +13,12 @@ vi.mock('@/api/pokeapi', async (importOriginal) => {
   return { ...actual, getPokemonTypes: vi.fn<typeof actual.getPokemonTypes>() }
 })
 
-const TYPES: Record<number, { name: string; id: number }[]> = {
-  504: [{ name: 'normal', id: 1 }],
-  509: [{ name: 'dark', id: 17 }],
-  122: [{ name: 'psychic', id: 14 }],
-  550: [{ name: 'water', id: 11 }],
-  592: [
-    { name: 'water', id: 11 },
-    { name: 'ghost', id: 8 },
-  ],
+const TYPES: Record<number, string[]> = {
+  504: ['normal'],
+  509: ['dark'],
+  122: ['psychic'],
+  550: ['water'],
+  592: ['water', 'ghost'],
 }
 
 let pinia: Pinia

@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   BASE_URL,
   clearCache,
-  englishName,
   formatSlug,
   getLocationSpecies,
   generationNumber,
@@ -39,22 +38,6 @@ describe('formatSlug', () => {
     expect(formatSlug('route-1')).toBe('Route 1')
     expect(formatSlug('nuvema-town')).toBe('Nuvema Town')
     expect(formatSlug('unova')).toBe('Unova')
-  })
-})
-
-describe('englishName', () => {
-  const lang = (name: string) => ({ name, url: '' })
-
-  it('picks the English name', () => {
-    const names = [
-      { name: 'イッシュ', language: lang('ja') },
-      { name: 'Unova', language: lang('en') },
-    ]
-    expect(englishName(names, 'fallback')).toBe('Unova')
-  })
-
-  it('falls back when there is no English name', () => {
-    expect(englishName([{ name: 'Einall', language: lang('de') }], 'Unova')).toBe('Unova')
   })
 })
 
@@ -227,20 +210,17 @@ describe('getPokemonTypes', () => {
 
   it('uses Gen V types from past_types', async () => {
     stubPokemon()
-    expect(await getPokemonTypes(35)).toEqual([{ name: 'normal', id: 1 }])
+    expect(await getPokemonTypes(35)).toEqual(['normal'])
   })
 
   it('ignores past types from before Gen V and orders by slot', async () => {
     stubPokemon()
-    expect(await getPokemonTypes(82)).toEqual([
-      { name: 'electric', id: 13 },
-      { name: 'steel', id: 9 },
-    ])
+    expect(await getPokemonTypes(82)).toEqual(['electric', 'steel'])
   })
 
   it('falls back to current types', async () => {
     stubPokemon()
-    expect(await getPokemonTypes(504)).toEqual([{ name: 'normal', id: 1 }])
+    expect(await getPokemonTypes(504)).toEqual(['normal'])
   })
 
   it('caches per Pokémon', async () => {

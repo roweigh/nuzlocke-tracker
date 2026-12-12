@@ -61,7 +61,7 @@ describe('PairsView: graveyard', () => {
     const pairs = wrapper.findAll('.pair')
     expect(pairs.map((p) => p.get('.name').text())).toEqual(['Rip', 'Patrat'])
     expect(pairs[0]!.element.tagName).toBe('DIV')
-    expect(pairs[0]!.attributes('title')).toBe('Rip (Patrat / Lillipup) · Unova Route 1')
+    expect(pairs[0]!.attributes('title')).toBe('Rip (Patrat / Lillipup) · Route 1')
     expect(pairs[0]!.findAll('img')).toHaveLength(2)
   })
 

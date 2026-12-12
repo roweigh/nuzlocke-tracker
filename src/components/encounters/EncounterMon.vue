@@ -6,6 +6,7 @@ import { usePokemonTypes } from '@/composables/usePokemonTypes'
 import type { PlayerPokemon } from '@/stores/encounters'
 import BaseIcon from '../base/BaseIcon.vue'
 import PokemonSprite from '../PokemonSprite.vue'
+import type { Player } from '@/stores/settings'
 import TypeChips from '../TypeChips.vue'
 
 /** One side of the expanded location row: a big sprite (click to edit) and its details. */
@@ -15,7 +16,7 @@ const props = defineProps<{
   nickname?: string
   /** Display name of the player this side belongs to. */
   player: string
-  side: 0 | 1
+  side: Player
   /** Fainted: grayscale sprite. */
   dead?: boolean
   /** Soul link: this is the one that actually fainted (skull badge). */
@@ -74,10 +75,10 @@ function commitRename() {
       role="img"
       aria-label="Fainted in battle"
     >
-      <BaseIcon :icon="mdiSkull" />
+      <BaseIcon :icon="mdiSkull" size="fill" color="var(--color-dead)" />
     </span>
     <span v-if="pokemon?.shiny" class="shiny-star" title="Shiny" role="img" aria-label="Shiny">
-      <BaseIcon :icon="mdiStarFourPoints" />
+      <BaseIcon :icon="mdiStarFourPoints" size="fill" color="hsl(48, 100%, 50%)" />
     </span>
   </component>
 
@@ -143,6 +144,7 @@ function commitRename() {
 
 /* Big sprite; clicking it opens the Pokémon editor. */
 .mon-sprite {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -156,10 +158,6 @@ function commitRename() {
   cursor: pointer;
 }
 
-.mon-sprite {
-  position: relative;
-}
-
 /* Shiny Pokémon: yellow four-point star (MDI `mdiStarFourPoints`) in the sprite's top-right. */
 .shiny-star {
   position: absolute;
@@ -167,7 +165,6 @@ function commitRename() {
   right: 0.35rem;
   width: 1.4rem;
   height: 1.4rem;
-  color: hsl(48, 100%, 50%);
   filter: drop-shadow(0 0 1px rgb(0 0 0 / 0.8));
 }
 
@@ -176,17 +173,9 @@ function commitRename() {
 .culprit-overlay {
   position: absolute;
   inset: 22%;
-  color: hsl(0, 65%, 48%);
   opacity: var(--culprit-opacity);
   filter: drop-shadow(0 0 2px rgb(0 0 0 / 0.35));
   pointer-events: none;
-}
-
-.culprit-overlay svg,
-.shiny-star svg {
-  display: block;
-  width: 100%;
-  height: 100%;
 }
 
 .mon-sprite:not(.readonly):hover {
@@ -199,7 +188,7 @@ function commitRename() {
 }
 
 .mon-sprite:focus-visible {
-  outline: 2px solid hsla(160, 100%, 37%, 1);
+  outline: 2px solid var(--color-accent);
   outline-offset: 2px;
 }
 

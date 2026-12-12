@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { usePartyPicker } from '@/composables/usePartyPicker'
 import { useEncountersStore } from '@/stores/encounters'
-import { useSettingsStore } from '@/stores/settings'
+import { useSettingsStore, type Player } from '@/stores/settings'
 import BaseDialog from '../base/BaseDialog.vue'
 import PairGrid from './PairGrid.vue'
 
@@ -12,7 +12,7 @@ import PairGrid from './PairGrid.vue'
  */
 defineProps<{
   /** The strip's player: their Pokémon is shown first in each pair. */
-  player: 0 | 1
+  player: Player
 }>()
 
 const emit = defineEmits<{
@@ -62,10 +62,6 @@ function confirm() {
 </template>
 
 <style scoped>
-.empty {
-  opacity: 0.7;
-}
-
 .count {
   flex: 1 1 0; /* the text wraps, rather than the buttons */
   font-size: var(--text-xs);

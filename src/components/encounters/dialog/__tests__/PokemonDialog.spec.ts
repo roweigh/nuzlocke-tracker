@@ -22,14 +22,11 @@ const species = (name: string, id: number) => ({
   url: `https://pokeapi.co/api/v2/pokemon-species/${id}/`,
 })
 
-const TYPES: Record<number, { name: string; id: number }[]> = {
-  504: [{ name: 'normal', id: 1 }],
-  509: [{ name: 'dark', id: 17 }],
-  510: [{ name: 'dark', id: 17 }],
-  592: [
-    { name: 'water', id: 11 },
-    { name: 'ghost', id: 8 },
-  ],
+const TYPES: Record<number, string[]> = {
+  504: ['normal'],
+  509: ['dark'],
+  510: ['dark'],
+  592: ['water', 'ghost'],
 }
 
 let pinia: Pinia

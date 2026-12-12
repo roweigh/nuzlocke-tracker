@@ -120,7 +120,7 @@ async function onSave() {
           :title="`Evolve into ${formatSlug(e.name)}`"
           @click="evolve(e)"
         >
-          <img :src="iconUrl(idFromUrl(e.url))" alt="" width="40" height="30" />
+          <img class="pixelated" :src="iconUrl(idFromUrl(e.url))" alt="" width="40" height="30" />
           <span>{{ formatSlug(e.name) }}</span>
         </button>
       </div>
@@ -158,9 +158,5 @@ async function onSave() {
 
 .evolution:hover {
   background: var(--color-background-mute);
-}
-
-.evolution img {
-  image-rendering: pixelated;
 }
 </style>

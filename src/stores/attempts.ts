@@ -1,6 +1,6 @@
-import { computed, ref, watch } from 'vue'
+import { ref, watch, type Ref } from 'vue'
 import { acceptHMRUpdate, defineStore } from 'pinia'
-import { readSaved, writeSaved } from './trackerStorage'
+import { persist, readSaved } from './trackerStorage'
 
 export const ATTEMPTS_KEY = 'nuzlocke-tracker:b2w2:attempts'
 
@@ -54,22 +54,7 @@ export const useAttemptsStore = defineStore('attempts', () => {
   const attempts = ref<Attempt[]>(initial.attempts)
   const activeId = ref(initial.activeId)
 
-  watch(
-    [attempts, activeId],
-    () => {
-      try {
-        writeSaved(
-          ATTEMPTS_KEY,
-          JSON.stringify({ attempts: attempts.value, activeId: activeId.value }),
-        )
-      } catch {
-        // Storage blocked — keep working in memory.
-      }
-    },
-    { deep: true },
-  )
-
-  const active = computed(() => attempts.value.find((a) => a.id === activeId.value)!)
+  persist(ATTEMPTS_KEY, () => ({ attempts: attempts.value, activeId: activeId.value }))
 
   function select(id: string) {
     if (attempts.value.some((a) => a.id === id)) activeId.value = id
@@ -116,8 +101,19 @@ export const useAttemptsStore = defineStore('attempts', () => {
     activeId.value = saved.activeId
   }
 
-  return { attempts, activeId, active, select, add, remove, replace, reload }
+  return { attempts, activeId, select, add, remove, replace, reload }
 })
+
+/** Drops a deleted attempt's entry from a store's `{ [attemptId]: data }`. */
+export function dropDeletedAttempts(all: Ref<Record<string, unknown>>) {
+  const attempts = useAttemptsStore()
+  watch(
+    () => attempts.attempts.map((a) => a.id),
+    (ids) => {
+      for (const id of Object.keys(all.value)) if (!ids.includes(id)) delete all.value[id]
+    },
+  )
+}
 
 // Hot-reload this store in dev (otherwise new actions only appear after a full page reload).
 if (import.meta.hot) import.meta.hot.accept(acceptHMRUpdate(useAttemptsStore, import.meta.hot))

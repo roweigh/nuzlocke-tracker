@@ -1,9 +1,9 @@
 import { computed, ref, watch } from 'vue'
 import { acceptHMRUpdate, defineStore } from 'pinia'
 import { getPokemonTypes } from '@/api/pokeapi'
-import { useSettingsStore } from './settings'
-import { FIRST_ATTEMPT_ID, useAttemptsStore } from './attempts'
-import { currentRun, readSaved, writeSaved } from './trackerStorage'
+import { useSettingsStore, type Player } from './settings'
+import { dropDeletedAttempts, FIRST_ATTEMPT_ID, useAttemptsStore } from './attempts'
+import { currentRun, persist, readSaved } from './trackerStorage'
 
 export type EncounterStatus = 'caught' | 'fainted' | 'missed'
 
@@ -42,7 +42,17 @@ export interface Encounter {
    * Soul link: which player's Pokémon actually fainted (both die), or 'shared' responsibility.
    * Only meaningful when status is `fainted`.
    */
-  faintedBy?: 0 | 1 | 'shared'
+  faintedBy?: FaintedBy
+}
+
+/** Whose Pokémon actually fainted, or both players' fault. */
+export type FaintedBy = Player | 'shared'
+
+/** A logged pair and where it was met. */
+export interface PairMember {
+  /** PokéAPI location slug. */
+  slug: string
+  encounter: Encounter
 }
 
 /** Where a caught pair is, or `undefined` for fainted/missed pairs. */
@@ -138,25 +148,8 @@ export const useEncountersStore = defineStore('encounters', () => {
     Object.values(all.value).flatMap((byLocation) => Object.values(byLocation)),
   )
 
-  // A deleted attempt's encounters go with it.
-  watch(
-    () => attempts.attempts.map((a) => a.id),
-    (ids) => {
-      for (const id of Object.keys(all.value)) if (!ids.includes(id)) delete all.value[id]
-    },
-  )
-
-  watch(
-    all,
-    (value) => {
-      try {
-        writeSaved(ATTEMPTS_STORAGE_KEY, JSON.stringify(value))
-      } catch {
-        // Storage full or blocked (private mode) — keep working in memory.
-      }
-    },
-    { deep: true },
-  )
+  persist(ATTEMPTS_STORAGE_KEY, () => all.value)
+  dropDeletedAttempts(all)
 
   /** Replaces every attempt's encounters (e.g. from a shared run). */
   function replaceAll(next: Record<string, Encounters>) {
@@ -183,10 +176,29 @@ export const useEncountersStore = defineStore('encounters', () => {
     delete encounters.value[slug]
   }
 
-  /** Number of caught pairs currently in the party. */
-  const partyCount = computed(
-    () => Object.values(encounters.value).filter((e) => placementOf(e) === 'party').length,
+  /** The selected attempt's pairs that match, in the order they were logged. */
+  const membersWhere = (matches: (e: Encounter) => boolean): PairMember[] =>
+    Object.entries(encounters.value)
+      .filter(([, e]) => matches(e))
+      .map(([slug, encounter]) => ({ slug, encounter }))
+
+  /** Pairs in the party, in the order they joined (entries without a timestamp last). */
+  const partyMembers = computed(() =>
+    membersWhere((e) => placementOf(e) === 'party').sort(
+      (a, b) =>
+        (a.encounter.partySince ?? Infinity) - (b.encounter.partySince ?? Infinity) ||
+        a.slug.localeCompare(b.slug),
+    ),
   )
+
+  /** Caught pairs in the box. */
+  const boxMembers = computed(() => membersWhere((e) => placementOf(e) === 'box'))
+
+  /** Fainted pairs (the graveyard). */
+  const fallenMembers = computed(() => membersWhere((e) => e.status === 'fainted'))
+
+  /** Number of caught pairs currently in the party. */
+  const partyCount = computed(() => partyMembers.value.length)
 
   /** Whether another pair fits in the party; `exceptSlug`'s own party slot doesn't count. */
   function partyHasRoom(exceptSlug?: string): boolean {
@@ -216,7 +228,7 @@ export const useEncountersStore = defineStore('encounters', () => {
    * or party (which also revives a Fainted/Missed pair). Returns false if not allowed: no
    * encounter, a blank side, or a full party.
    */
-  function setOutcome(slug: string, outcome: Outcome, faintedBy?: Encounter['faintedBy']): boolean {
+  function setOutcome(slug: string, outcome: Outcome, faintedBy?: FaintedBy): boolean {
     const e = encounters.value[slug]
     // Every Pokémon in the run must be there (just player 1's when not a soul link).
     const players = useSettingsStore().players
@@ -237,13 +249,13 @@ export const useEncountersStore = defineStore('encounters', () => {
    * they appear. Normally empty; non-empty only for data saved before the clause existed.
    */
   const partyTypeDuplicates = computed(() => {
-    const seen = new Map<string, { slug: string; player: 0 | 1 }[]>()
+    const seen = new Map<string, { slug: string; player: Player }[]>()
     for (const [slug, e] of Object.entries(encounters.value)) {
       if (placementOf(e) !== 'party') continue
       e.players.forEach((p, i) => {
         if (!p?.primaryType) return
         const list = seen.get(p.primaryType) ?? []
-        list.push({ slug, player: i as 0 | 1 })
+        list.push({ slug, player: i as Player })
         seen.set(p.primaryType, list)
       })
     }
@@ -259,25 +271,13 @@ export const useEncountersStore = defineStore('encounters', () => {
       missing.map(async (p) => {
         try {
           const [primary] = await getPokemonTypes(p.speciesId)
-          if (primary) p.primaryType = primary.name
+          if (primary) p.primaryType = primary
         } catch {
           // Leave it unknown; it's retried on the next load.
         }
       }),
     )
   }
-
-  /** Pairs in the party, in the order they joined (entries without a timestamp last). */
-  const partyMembers = computed(() =>
-    Object.entries(encounters.value)
-      .filter(([, e]) => placementOf(e) === 'party')
-      .map(([slug, encounter]) => ({ slug, encounter }))
-      .sort(
-        (a, b) =>
-          (a.encounter.partySince ?? Infinity) - (b.encounter.partySince ?? Infinity) ||
-          a.slug.localeCompare(b.slug),
-      ),
-  )
 
   /**
    * Makes exactly these caught pairs the party, in the given order (up to the party limit); every
@@ -316,17 +316,11 @@ export const useEncountersStore = defineStore('encounters', () => {
     return added
   }
 
-  /** Caught pairs in the box, in the order they were logged. */
   /**
    * How many encounters, across all attempts, have a Pokémon for player 2 (wiped when soul link,
    * a run-wide setting, is turned off).
    */
-  const playerTwoCount = computed(
-    () =>
-      Object.values(all.value)
-        .flatMap((byLocation) => Object.values(byLocation))
-        .filter((e) => !!e.players[1]).length,
-  )
+  const playerTwoCount = computed(() => allEncounters.value.filter((e) => !!e.players[1]).length)
 
   /** Removes player 2's Pokémon from every encounter in every attempt (soul link turned off). */
   function clearPlayerTwo() {
@@ -336,19 +330,6 @@ export const useEncountersStore = defineStore('encounters', () => {
       }
     }
   }
-
-  const boxMembers = computed(() =>
-    Object.entries(encounters.value)
-      .filter(([, e]) => placementOf(e) === 'box')
-      .map(([slug, encounter]) => ({ slug, encounter })),
-  )
-
-  /** Fainted pairs (the graveyard), in the order they were logged. */
-  const fallenMembers = computed(() =>
-    Object.entries(encounters.value)
-      .filter(([, e]) => e.status === 'fainted')
-      .map(([slug, encounter]) => ({ slug, encounter })),
-  )
 
   return {
     all,

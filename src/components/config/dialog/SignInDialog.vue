@@ -46,12 +46,6 @@ function viewAsGuest() {
     <p v-else class="hint">
       Sign in with Google to share this run. Tracking on this device works without an account.
     </p>
-    <p v-if="error" class="error" role="alert">{{ error }}</p>
+    <p v-if="error" class="error small" role="alert">{{ error }}</p>
   </BaseDialog>
 </template>
-
-<style scoped>
-.error {
-  font-size: var(--text-sm);
-}
-</style>

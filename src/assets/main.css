@@ -6,6 +6,12 @@
   --color-accent: hsla(160, 100%, 37%, 1);
   --color-primary: hsla(160, 100%, 30%, 1);
   --color-error: #d33;
+  --color-warning: hsl(38, 95%, 50%); /* notices, next cap, dupe types */
+
+  /* What became of a Pokémon. */
+  --color-alive: hsl(150, 60%, 35%);
+  --color-dead: hsl(0, 65%, 48%);
+  --color-boxed: hsl(210, 25%, 50%);
 
   /* Font sizes. Weights: 400 for text, 600 for names and headings, 700 for chips and big numbers. */
   --text-2xl: 2rem; /* level cap */

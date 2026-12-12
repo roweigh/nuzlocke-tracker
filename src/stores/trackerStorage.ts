@@ -1,3 +1,5 @@
+import { watch } from 'vue'
+
 /**
  * A shared run's link: `/run/<id>` (under the app's base path), optionally followed by a page
  * (`/run/<id>/box`). Without it, the page shows this browser's own tracker (`/`, `/box`).
@@ -67,4 +69,19 @@ export function writeSaved(key: string, value: string) {
   const run = currentRun()
   if (run) sessionStorage.setItem(`${key}@${run}`, value)
   else localStorage.setItem(key, value)
+}
+
+/** Saves what `source` returns (as JSON) under `key` whenever it changes. Call from a store. */
+export function persist(key: string, source: () => unknown) {
+  watch(
+    source,
+    (value) => {
+      try {
+        writeSaved(key, JSON.stringify(value))
+      } catch {
+        // Storage full or blocked (private mode): keep working in memory.
+      }
+    },
+    { deep: true },
+  )
 }

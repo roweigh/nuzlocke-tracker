@@ -26,7 +26,6 @@ const spriteFailed = ref(false)
 
 const beaten = computed(() => progress.isBeaten(props.cap.id))
 const isNext = computed(() => progress.nextCap?.id === props.cap.id)
-const specialty = computed(() => [{ name: props.cap.specialty, id: 0 }])
 
 /** Weakest first, so the ace sits last (next to the level cap); ties keep battle order. */
 const team = computed(() =>
@@ -65,20 +64,27 @@ function toggle() {
     <span class="trainer">
       <img
         v-if="!spriteFailed"
+        class="pixelated"
         :src="trainerSpriteUrl(cap.trainerSprite)"
         alt=""
         width="80"
         height="80"
         @error="spriteFailed = true"
       />
-      <BaseIcon v-if="beaten" class="beaten-overlay" :icon="mdiPokeball" aria-hidden="true" />
+      <BaseIcon
+        v-if="beaten"
+        class="beaten-overlay"
+        :icon="mdiPokeball"
+        color="var(--color-alive)"
+        aria-hidden="true"
+      />
     </span>
 
     <span class="info">
       <span class="line">
         <span class="name">{{ cap.name }}</span>
         <!-- Randomized runs: the leader's Pokémon aren't their usual type. -->
-        <TypeChips v-if="!settings.randomized" class="specialty" :types="specialty" />
+        <TypeChips v-if="!settings.randomized" class="specialty" :types="[cap.specialty]" />
       </span>
       <span class="place">{{ cap.place }}</span>
     </span>
@@ -123,13 +129,13 @@ function toggle() {
 }
 
 .cap-row:focus-visible {
-  outline: 2px solid hsla(160, 100%, 37%, 1);
+  outline: 2px solid var(--color-accent);
   outline-offset: -2px;
 }
 
 /* The current cap: amber accent on the left edge (inset, so the card keeps its size). */
 .cap-row.next {
-  box-shadow: inset 3px 0 0 hsl(38, 95%, 50%);
+  box-shadow: inset 3px 0 0 var(--color-warning);
 }
 
 .cap-row.beaten {
@@ -161,7 +167,6 @@ function toggle() {
   max-width: none;
   height: calc(var(--frame) * var(--zoom));
   transform: translateX(-50%);
-  image-rendering: pixelated;
 }
 
 /* Beaten: a translucent green Poké Ball over the trainer, like the skull on a fainted Pokémon.
@@ -171,7 +176,6 @@ function toggle() {
   inset: 15%;
   width: 70%;
   height: 70%;
-  color: hsl(150, 60%, 35%);
   opacity: calc(var(--culprit-opacity) / 0.55);
   filter: drop-shadow(0 0 2px rgb(0 0 0 / 0.35));
 }

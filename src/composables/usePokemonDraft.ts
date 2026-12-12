@@ -71,7 +71,7 @@ export function usePokemonDraft(
       speciesId: idFromUrl(picked.value.url),
       level: draft.level === '' ? undefined : Number(draft.level),
       nature: draft.nature || undefined,
-      primaryType: savedType.value ?? types.value[0]?.name,
+      primaryType: savedType.value ?? types.value[0],
       ...(draft.shiny ? { shiny: true } : {}),
     }
   }

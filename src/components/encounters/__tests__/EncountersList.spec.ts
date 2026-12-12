@@ -4,6 +4,7 @@ import { createPinia, setActivePinia, type Pinia } from 'pinia'
 import { nextTick } from 'vue'
 import EncountersList from '../EncountersList.vue'
 import { B2W2_LEVEL_CAPS } from '@/data/progression/b2w2LevelCaps'
+import { useNextCapScroll } from '@/composables/useNextCapScroll'
 import { useAttemptsStore } from '@/stores/attempts'
 import { useProgressStore } from '@/stores/progress'
 
@@ -44,6 +45,12 @@ const mountList = () => {
   wrapper = mount(EncountersList, { props: { locations }, global: { plugins: [pinia] } })
 }
 
+/** Clicking the next-cap button (in the run header). */
+const askToScroll = () => {
+  useNextCapScroll().request()
+  return nextTick()
+}
+
 describe('EncountersList: scrolling to the upcoming trainer', () => {
   it('stays put on loading, beating a trainer, and switching runs', async () => {
     useProgressStore().toggle('cheren')
@@ -60,7 +67,7 @@ describe('EncountersList: scrolling to the upcoming trainer', () => {
   it('centres them when asked, following progress and the selected run', async () => {
     useProgressStore().toggle('cheren')
     mountList()
-    wrapper.vm.scrollToNextCap()
+    await askToScroll()
     expect(scrolledTo).toEqual(['roxie'])
     expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({
       block: 'center',
@@ -69,14 +76,14 @@ describe('EncountersList: scrolling to the upcoming trainer', () => {
 
     useAttemptsStore().add()
     await nextTick()
-    wrapper.vm.scrollToNextCap()
+    await askToScroll()
     expect(scrolledTo).toEqual(['roxie', 'cheren'])
   })
 
-  it('jumps instead of animating when reduced motion is preferred', () => {
+  it('jumps instead of animating when reduced motion is preferred', async () => {
     vi.stubGlobal('matchMedia', () => ({ matches: true }))
     mountList()
-    wrapper.vm.scrollToNextCap()
+    await askToScroll()
     expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({
       block: 'center',
       behavior: 'auto',
@@ -84,10 +91,10 @@ describe('EncountersList: scrolling to the upcoming trainer', () => {
     vi.unstubAllGlobals()
   })
 
-  it('stays put when every trainer is beaten', () => {
+  it('stays put when every trainer is beaten', async () => {
     B2W2_LEVEL_CAPS.forEach((c) => useProgressStore().toggle(c.id))
     mountList()
-    wrapper.vm.scrollToNextCap()
+    await askToScroll()
     expect(scrolledTo).toEqual([])
   })
 })

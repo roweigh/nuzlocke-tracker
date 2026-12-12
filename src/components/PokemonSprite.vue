@@ -41,8 +41,6 @@ watch(
   },
 )
 
-const clashTypes = computed(() => (props.clash ? [{ name: props.clash.type, id: 0 }] : []))
-
 const src = computed(() =>
   props.menu ? iconUrl(props.id) : spriteUrl(props.id, props.shiny && !shinyMissing.value),
 )
@@ -55,6 +53,7 @@ function onError() {
 <template>
   <span class="pokemon-sprite" :class="{ dead }">
     <img
+      class="pixelated"
       :src="src"
       alt=""
       :width="menu ? 40 : (size ?? 96)"
@@ -68,18 +67,24 @@ function onError() {
       role="img"
       aria-label="Shiny"
     >
-      <BaseIcon :icon="mdiShimmer" />
+      <BaseIcon :icon="mdiShimmer" size="fill" color="hsl(45, 100%, 50%)" />
     </span>
 
     <BaseTooltip v-if="clash" :side="tipSide">
       <template #trigger="{ trigger }">
-        <BaseIcon class="badge dupe-badge" v-bind="trigger" :icon="mdiAlert" @click.stop />
+        <BaseIcon
+          class="badge dupe-badge"
+          v-bind="trigger"
+          :icon="mdiAlert"
+          color="var(--color-warning)"
+          @click.stop
+        />
       </template>
 
       <div class="tip-head">
-        <BaseIcon class="tip-icon" :icon="mdiAlert" />
+        <BaseIcon class="tip-icon" :icon="mdiAlert" size="xs" color="var(--color-warning)" />
         <span class="tip-title">Duplicate type</span>
-        <TypeChips :types="clashTypes" />
+        <TypeChips :types="[clash.type]" />
       </div>
       <p class="tip-sub">Also in the party:</p>
       <ul class="tip-list" :class="{ 'no-player': clash.others.every((o) => !o.player) }">
@@ -108,7 +113,6 @@ img {
   width: 100%;
   height: 100%;
   object-fit: contain;
-  image-rendering: pixelated;
 }
 
 /* Dead (fainted): grayscale sprite; shiny marks keep their colour. */
@@ -128,20 +132,8 @@ img {
   filter: drop-shadow(0 0 1px rgb(0 0 0 / 0.8));
 }
 
-/* Shown when a shiny Pokémon has no shiny sprite. */
-.shiny-mark {
-  color: hsl(45, 100%, 50%);
-}
-
-.shiny-mark svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
 /* Dupe-type clause: warning triangle (MDI `mdiAlert`). */
 .dupe-badge {
-  color: hsl(38, 95%, 50%);
   cursor: help;
 }
 
@@ -155,9 +147,6 @@ img {
 
 .tip-icon {
   flex: none;
-  width: 1rem;
-  height: 1rem;
-  color: hsl(38, 95%, 50%);
 }
 
 .tip-title {

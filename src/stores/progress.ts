@@ -1,8 +1,8 @@
-import { computed, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import { acceptHMRUpdate, defineStore } from 'pinia'
 import { B2W2_LEVEL_CAPS } from '@/data/progression/b2w2LevelCaps'
-import { FIRST_ATTEMPT_ID, useAttemptsStore } from './attempts'
-import { currentRun, readSaved, writeSaved } from './trackerStorage'
+import { dropDeletedAttempts, FIRST_ATTEMPT_ID, useAttemptsStore } from './attempts'
+import { currentRun, persist, readSaved } from './trackerStorage'
 
 /** Beaten bosses for every attempt: { [attemptId]: bossId[] }. */
 export const PROGRESS_ATTEMPTS_KEY = 'nuzlocke-tracker:b2w2:soul-link:progress-attempts'
@@ -40,25 +40,8 @@ export const useProgressStore = defineStore('progress', () => {
   const attempts = useAttemptsStore()
   const all = ref<Record<string, string[]>>(load())
 
-  watch(
-    all,
-    (value) => {
-      try {
-        writeSaved(PROGRESS_ATTEMPTS_KEY, JSON.stringify(value))
-      } catch {
-        // Storage full or blocked — keep working in memory.
-      }
-    },
-    { deep: true },
-  )
-
-  // A deleted attempt's progress goes with it.
-  watch(
-    () => attempts.attempts.map((a) => a.id),
-    (ids) => {
-      for (const id of Object.keys(all.value)) if (!ids.includes(id)) delete all.value[id]
-    },
-  )
+  persist(PROGRESS_ATTEMPTS_KEY, () => all.value)
+  dropDeletedAttempts(all)
 
   /** The selected attempt's beaten bosses. */
   const beaten = computed(() => all.value[attempts.activeId] ?? [])

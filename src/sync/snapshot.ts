@@ -26,14 +26,7 @@ export interface Stores {
 export function capture({ settings, attempts, encounters, progress }: Stores): SharedState {
   return JSON.parse(
     JSON.stringify({
-      settings: {
-        playerNames: settings.playerNames,
-        soulLink: settings.soulLink,
-        randomized: settings.randomized,
-        levelRanking: settings.levelRanking,
-        teamRanking: settings.teamRanking,
-        runName: settings.runName,
-      },
+      settings: settings.snapshot(),
       attempts: attempts.attempts,
       encounters: encounters.all,
       progress: progress.all,
@@ -43,14 +36,26 @@ export function capture({ settings, attempts, encounters, progress }: Stores): S
 
 /** Loads a shared state (untrusted: validated like saved data) into the stores. */
 export function apply({ settings, attempts, encounters, progress }: Stores, data: unknown) {
-  const d = obj(data) as Partial<Record<keyof SharedState, unknown>>
+  const d = obj(data)
   settings.replace(parseSettings(d.settings))
   attempts.replace(parseAttempts(d.attempts))
-  const ids = new Set(attempts.attempts.map((a) => a.id))
+  const parsed = parseAttemptData(d, attempts.attempts)
+  encounters.replaceAll(parsed.encounters)
+  progress.replaceAll(parsed.progress)
+}
+
+/** Valid encounters and progress of these attempts only, from untrusted data. */
+function parseAttemptData(
+  d: Obj,
+  attempts: Attempt[],
+): Pick<SharedState, 'encounters' | 'progress'> {
+  const ids = new Set(attempts.map((a) => a.id))
   const keep = <T>(byAttempt: Record<string, T>) =>
     Object.fromEntries(Object.entries(byAttempt).filter(([id]) => ids.has(id)))
-  encounters.replaceAll(keep(parseAllEncounters(d.encounters)))
-  progress.replaceAll(keep(parseAllProgress(d.progress)))
+  return {
+    encounters: keep(parseAllEncounters(d.encounters)),
+    progress: keep(parseAllProgress(d.progress)),
+  }
 }
 
 /** True when there's nothing worth keeping: no encounters and no beaten bosses in any run. */
@@ -73,7 +78,9 @@ export function isEmpty(state: Pick<SharedState, 'encounters' | 'progress'>): bo
 export const DOC_VERSION = 2
 
 type Obj = Record<string, unknown>
-const obj = (v: unknown): Obj => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : {})
+/** `v` if it's a plain object, else an empty one. */
+export const obj = (v: unknown): Obj =>
+  v && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : {}
 const mapValues = <T, U>(record: Record<string, T>, fn: (v: T) => U): Record<string, U> =>
   Object.fromEntries(Object.entries(record).map(([k, v]) => [k, fn(v)]))
 
@@ -104,14 +111,10 @@ export function upgradeDoc(raw: unknown): Obj | null {
   if (d.v !== 1) return null
   const attempts = parseAttempts(d.attempts)
   if (!attempts.length) return null
-  const ids = new Set(attempts.map((a) => a.id))
-  const keep = <T>(byAttempt: Record<string, T>) =>
-    Object.fromEntries(Object.entries(byAttempt).filter(([id]) => ids.has(id)))
   const state: SharedState = {
     settings: parseSettings(d.settings),
     attempts,
-    encounters: keep(parseAllEncounters(d.encounters)),
-    progress: keep(parseAllProgress(d.progress)),
+    ...parseAttemptData(d, attempts),
   }
   return JSON.parse(JSON.stringify(toDoc(state))) as Obj // no `undefined` (Firestore rejects it)
 }
@@ -240,16 +243,21 @@ export function changedGroups(a: Leaves, b: Leaves): Path[] {
   return [...groups.values()]
 }
 
+/** The object in `doc` holding the field at `path`, created along the way if needed. */
+function parentOf(doc: Obj, path: Path): Obj {
+  let node = doc
+  for (const key of path.slice(0, -1)) {
+    node[key] = obj(node[key])
+    node = node[key] as Obj
+  }
+  return node
+}
+
 /** Builds a document from leaves (to show server data plus our unsaved edits). */
 export function leavesToDoc(leaves: Leaves): Obj {
   const doc: Obj = { v: DOC_VERSION }
   for (const { path, value } of leaves.values()) {
-    let node = doc
-    for (const key of path.slice(0, -1)) {
-      node[key] = obj(node[key])
-      node = node[key] as Obj
-    }
-    node[path[path.length - 1]!] = value
+    parentOf(doc, path)[path[path.length - 1]!] = value
   }
   return doc
 }
@@ -310,11 +318,7 @@ export function checkConflicts(server: unknown, commits: Commit[]) {
 /** Applies changes to a plain document (the test fake, and handy for checks). */
 export function applyChanges(doc: Obj, changes: Change[]) {
   for (const { path, value } of changes) {
-    let node = doc
-    for (const key of path.slice(0, -1)) {
-      node[key] = obj(node[key])
-      node = node[key] as Obj
-    }
+    const node = parentOf(doc, path)
     const last = path[path.length - 1]!
     if (value === DELETE) delete node[last]
     else node[last] = JSON.parse(JSON.stringify(value)) as unknown

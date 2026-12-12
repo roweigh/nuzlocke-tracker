@@ -21,9 +21,7 @@ vi.mock('@/api/pokeapi', async (importOriginal) => {
     getPokemonTypes: vi
       .fn<typeof actual.getPokemonTypes>()
       .mockImplementation((id) =>
-        FULL_TYPES[id]
-          ? Promise.resolve(FULL_TYPES[id].map((name, i) => ({ name, id: i })))
-          : Promise.reject(new Error('offline')),
+        FULL_TYPES[id] ? Promise.resolve(FULL_TYPES[id]) : Promise.reject(new Error('offline')),
       ),
   }
 })

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { formatSlug, iconUrl } from '@/api/pokeapi'
-import type { Encounter } from '@/stores/encounters'
+import type { Player } from '@/stores/settings'
+import type { Encounter, PairMember } from '@/stores/encounters'
+import { fullName, locationName, pokemonName } from '@/utils/names'
 
 /**
  * A tightly packed grid of soul-link pairs, like a PC box: each pair shows both Pokémon as menu
@@ -8,9 +10,9 @@ import type { Encounter } from '@/stores/encounters'
  * `toggle`; without it they're just shown, with the location in the tooltip.
  */
 const props = defineProps<{
-  members: { slug: string; encounter: Encounter }[]
+  members: PairMember[]
   /** Whose Pokémon is shown first in each pair. */
-  player: 0 | 1
+  player: Player
   /** Accessible name of the list. */
   listLabel: string
   /** Selected pairs' slugs; makes the pairs selectable. */
@@ -40,11 +42,12 @@ function label(e: Encounter) {
     .filter((p) => !!p)
     .map((p) => formatSlug(p!.species))
     .join(' / ')
-  return e.nickname ? `${e.nickname} (${species})` : species
+  return fullName(species, e.nickname)
 }
 
 const isSelected = (slug: string) => !!props.selected?.includes(slug)
-const disabled = (slug: string) => !isSelected(slug) && !!props.isDisabled?.(slug)
+const disabled = (slug: string) =>
+  !!props.selected && !isSelected(slug) && !!props.isDisabled?.(slug)
 </script>
 
 <template>
@@ -69,7 +72,7 @@ const disabled = (slug: string) => !isSelected(slug) && !!props.isDisabled?.(slu
             ? disabledTitle
             : selected
               ? label(m.encounter)
-              : `${label(m.encounter)} · ${formatSlug(m.slug)}`
+              : `${label(m.encounter)} · ${locationName(m.slug)}`
         "
         @click="selected && emit('toggle', m.slug)"
       >
@@ -81,11 +84,12 @@ const disabled = (slug: string) => !isSelected(slug) && !!props.isDisabled?.(slu
             width="40"
             height="30"
             alt=""
+            class="pixelated"
             :class="{ partner: i > 0 }"
           />
         </span>
         <span class="name">{{
-          m.encounter.nickname || formatSlug(ordered(m.encounter)[0]!.species)
+          pokemonName(ordered(m.encounter)[0]!.species, m.encounter.nickname)
         }}</span>
       </component>
     </li>
@@ -163,7 +167,6 @@ const disabled = (slug: string) => !isSelected(slug) && !!props.isDisabled?.(slu
 .icons img {
   width: calc(40px * var(--icon-scale));
   height: calc(30px * var(--icon-scale));
-  image-rendering: pixelated;
   transition: filter 0.12s ease;
 }
 

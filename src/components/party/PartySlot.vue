@@ -5,6 +5,7 @@ import { mdiPokeball } from '@mdi/js'
 import { formatSlug } from '@/api/pokeapi'
 import { usePokemonTypes } from '@/composables/usePokemonTypes'
 import type { PlayerPokemon } from '@/stores/encounters'
+import { fullName, pokemonName } from '@/utils/names'
 
 import BaseIcon from '../base/BaseIcon.vue'
 import TypeChips from '../TypeChips.vue'
@@ -29,14 +30,9 @@ const handleClick = () => {
   }
 }
 
-const tooltip = computed(() => {
-  if (!props.pokemon) return undefined
-  return props.nickname ? `${props.nickname} (${species.value})` : species.value
-})
-
-const species = computed(() => (props.pokemon ? formatSlug(props.pokemon.species) : ''))
-/** Nickname if set, otherwise the species (shown once). */
-const name = computed(() => props.nickname || species.value)
+const tooltip = computed(() =>
+  props.pokemon ? fullName(formatSlug(props.pokemon.species), props.nickname) : undefined,
+)
 
 // Types are a nice-to-have; they're left out if PokéAPI is unavailable.
 const { types } = usePokemonTypes(() => props.pokemon?.speciesId)
@@ -56,7 +52,7 @@ const { types } = usePokemonTypes(() => props.pokemon?.speciesId)
           @click="handleClick"
         />
         <div class="info">
-          <span class="name">{{ name }}</span>
+          <span class="name">{{ pokemonName(pokemon.species, nickname) }}</span>
           <TypeChips v-if="types.length" class="slot-types" :types :clash-type="clash?.type" />
         </div>
       </template>

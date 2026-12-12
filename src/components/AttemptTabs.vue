@@ -18,7 +18,6 @@ function onDelete(id: string, name: string) {
 
 /** id of each tab, for the tab panel's aria-labelledby. */
 const tabId = (id: string) => `attempt-tab-${id}`
-defineExpose({ tabId })
 </script>
 
 <template>
@@ -49,7 +48,7 @@ defineExpose({ tabId })
           :title="`Delete ${a.name}`"
           @click="onDelete(a.id, a.name)"
         >
-          <BaseIcon :icon="mdiClose" />
+          <BaseIcon :icon="mdiClose" size="fill" />
         </button>
       </span>
     </div>
@@ -90,7 +89,7 @@ defineExpose({ tabId })
 }
 
 .tab-item.active {
-  border-bottom-color: hsla(160, 100%, 37%, 1);
+  border-bottom-color: var(--color-accent);
 }
 
 .delete-attempt {
@@ -117,13 +116,8 @@ defineExpose({ tabId })
 
 .delete-attempt:hover {
   background: var(--color-background-mute);
-  color: hsl(0, 65%, 48%);
+  color: var(--color-dead);
   opacity: 1;
-}
-
-.delete-attempt svg {
-  width: 100%;
-  height: 100%;
 }
 
 .tab {
@@ -150,7 +144,7 @@ defineExpose({ tabId })
 .tab:focus-visible,
 .add-attempt:focus-visible,
 .delete-attempt:focus-visible {
-  outline: 2px solid hsla(160, 100%, 37%, 1);
+  outline: 2px solid var(--color-accent);
   outline-offset: -2px;
 }
 

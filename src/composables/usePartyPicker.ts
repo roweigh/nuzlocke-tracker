@@ -1,5 +1,6 @@
 import { computed, ref } from 'vue'
 import { PARTY_LIMIT, useEncountersStore } from '@/stores/encounters'
+import { plural } from '@/utils/text'
 
 /**
  * Picking boxed pairs to add to the party: select several (in click order) up to the free party
@@ -33,8 +34,7 @@ export function usePartyPicker() {
     selected.value.length > 1 ? `Add ${selected.value.length} to party` : 'Add to party',
   )
   const countText = computed(
-    () =>
-      `${selected.value.length} selected · ${room.value} free ${room.value === 1 ? 'slot' : 'slots'}`,
+    () => `${selected.value.length} selected · ${room.value} free ${plural(room.value, 'slot')}`,
   )
 
   return { selected, room, full, isSelected, toggle, clear, addLabel, countText }

@@ -12,6 +12,7 @@ import {
   isCurrentDoc,
   docLeaves,
   leavesToDoc,
+  obj,
   pathKey,
   setSubtree,
   signature,
@@ -25,6 +26,7 @@ import {
   type Stores,
 } from '@/sync/snapshot'
 import type { User } from '@/sync/auth'
+import { errorMessage } from '@/utils/text'
 import { useAttemptsStore } from './attempts'
 import { useAuthStore } from './auth'
 import { useEncountersStore } from './encounters'
@@ -79,7 +81,6 @@ function rememberRun(id: string | null) {
   }
 }
 
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const code = (e: unknown) => (e as { code?: unknown } | null)?.code
 
 /** A member of a shared run (someone who can edit it). */
@@ -96,14 +97,11 @@ export interface Invite {
   joined: boolean
 }
 
-const record = (v: unknown): Record<string, unknown> =>
-  v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {}
-
 /** The run's members, from its `members` ({ uid: name }) and `memberEmails` ({ uid: email }). */
 function parseMembers(data: unknown): Member[] {
-  const d = record(data)
-  const emails = record(d.memberEmails)
-  return Object.entries(record(d.members))
+  const d = obj(data)
+  const emails = obj(d.memberEmails)
+  return Object.entries(obj(d.members))
     .filter((e): e is [string, string] => typeof e[1] === 'string')
     .map(([uid, name]) => {
       const email = emails[uid]
@@ -114,7 +112,7 @@ function parseMembers(data: unknown): Member[] {
 
 /** The emails the owner invited. */
 function parseInvites(data: unknown): string[] {
-  const raw = record(data).invites
+  const raw = obj(data).invites
   return Array.isArray(raw) ? raw.filter((e): e is string => typeof e === 'string') : []
 }
 
@@ -125,7 +123,7 @@ export const isEmail = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(norm
 
 /** The uid of the run's owner; runs from before sign-in existed have none. */
 function parseOwner(data: unknown): string | null {
-  const owner = (data as { owner?: unknown } | null)?.owner
+  const owner = obj(data).owner
   return typeof owner === 'string' ? owner : null
 }
 
@@ -277,12 +275,22 @@ export const useShareStore = defineStore('share', () => {
     unsubscribe = null
     known = null
     loaded.value = false
-    dirty.clear()
     inFlight = new Set()
+    clearUnsaved()
+  }
+
+  /** Forgets edits that aren't saved yet, and stops retrying. */
+  function clearUnsaved() {
+    dirty.clear()
     unsaved.value = 0
     clearTimeout(retryTimer)
     retryTimer = undefined
     retryDelay = RETRY_MIN_MS
+  }
+
+  function connecting() {
+    status.value = 'connecting'
+    error.value = null
   }
 
   function fail(text: string) {
@@ -311,7 +319,7 @@ export const useShareStore = defineStore('share', () => {
         upgrading = id
         status.value = 'connecting'
         // Keep who's in the run: the rewrite replaces the whole document.
-        const d = record(data)
+        const d = obj(data)
         const access = Object.fromEntries(
           ['owner', 'members', 'memberEmails', 'invites']
             .filter((key) => d[key] !== undefined)
@@ -319,7 +327,7 @@ export const useShareStore = defineStore('share', () => {
         )
         remote.create(id, { ...upgraded, ...access }).catch((e: unknown) => {
           reset()
-          fail(`Couldn't upgrade the shared run: ${message(e)}`)
+          fail(`Couldn't upgrade the shared run: ${errorMessage(e)}`)
         })
         return
       }
@@ -359,12 +367,11 @@ export const useShareStore = defineStore('share', () => {
    */
   async function connect(id: string, onMissing: () => void, openLatest = false) {
     reset()
-    status.value = 'connecting'
-    error.value = null
+    connecting()
     try {
       remote = await getRemote()
     } catch (e) {
-      return fail(`Couldn't connect: ${message(e)}`)
+      return fail(`Couldn't connect: ${errorMessage(e)}`)
     }
     if (shareId.value !== id) return // left (or switched) while loading
     unsubscribe = remote.subscribe(
@@ -476,7 +483,7 @@ export const useShareStore = defineStore('share', () => {
       // No longer allowed to edit (e.g. the owner removed us): nothing to retry.
       if (code(e) === 'permission-denied') return dropUnsaved()
       status.value = 'offline'
-      error.value = `Couldn't save (${message(e)}). Retrying…`
+      error.value = `Couldn't save (${errorMessage(e)}). Retrying…`
       retryTimer = setTimeout(() => {
         retryTimer = undefined
         void flush()
@@ -499,8 +506,7 @@ export const useShareStore = defineStore('share', () => {
       (e) => e !== user.email,
     )
     const id = randomShareId()
-    status.value = 'connecting'
-    error.value = null
+    connecting()
     try {
       remote = await getRemote()
       await remote.create(id, {
@@ -511,7 +517,7 @@ export const useShareStore = defineStore('share', () => {
         invites: emails,
       })
     } catch (e) {
-      return fail(`Couldn't create the share link: ${message(e)}`)
+      return fail(`Couldn't create the share link: ${errorMessage(e)}`)
     }
     setShareId(id)
     owner.value = user.uid
@@ -541,8 +547,7 @@ export const useShareStore = defineStore('share', () => {
       return fail('Sign in with Google to edit this shared run, or view it as a guest.')
     }
     // Become a member if invited; only members can edit a run.
-    status.value = 'connecting'
-    error.value = null
+    connecting()
     try {
       remote = await getRemote()
       await remote.join(id, user.uid, user.name, user.email)
@@ -550,11 +555,10 @@ export const useShareStore = defineStore('share', () => {
       // Not invited: watch as a guest. (If the run doesn't exist, opening it says so.)
       if (code(e) === 'permission-denied') return enter(id)
       showOwnRun()
-      const denied = code(e) === 'permission-denied' || code(e) === 'not-found'
       return fail(
-        denied
+        code(e) === 'not-found'
           ? "This shared run doesn't exist, or you can't join it."
-          : `Couldn't join the shared run: ${message(e)}`,
+          : `Couldn't join the shared run: ${errorMessage(e)}`,
       )
     }
 
@@ -568,8 +572,7 @@ export const useShareStore = defineStore('share', () => {
     pending = null
     needsSignIn.value = false
     pendingRunId.value = null
-    error.value = null
-    status.value = 'connecting'
+    connecting()
     await enter(id)
   }
 
@@ -645,7 +648,7 @@ export const useShareStore = defineStore('share', () => {
       await remote.join(id, user.uid, user.name, user.email)
     } catch (e) {
       if (shareId.value === id && code(e) !== 'permission-denied') {
-        error.value = `Couldn't join the shared run: ${message(e)}`
+        error.value = `Couldn't join the shared run: ${errorMessage(e)}`
       }
     }
   }
@@ -662,7 +665,7 @@ export const useShareStore = defineStore('share', () => {
       error.value = null
       return true
     } catch (e) {
-      error.value = `Couldn't invite ${normalized}: ${message(e)}`
+      error.value = `Couldn't invite ${normalized}: ${errorMessage(e)}`
       return false
     }
   }
@@ -680,17 +683,13 @@ export const useShareStore = defineStore('share', () => {
       await remote.removeMember(id, uid, member.email)
       error.value = null
     } catch (e) {
-      error.value = `Couldn't remove ${member.name}: ${message(e)}`
+      error.value = `Couldn't remove ${member.name}: ${errorMessage(e)}`
     }
   }
 
   /** Signed out mid-run: unsaved edits can't be saved any more; show the run's data. */
   function dropUnsaved() {
-    dirty.clear()
-    unsaved.value = 0
-    clearTimeout(retryTimer)
-    retryTimer = undefined
-    retryDelay = RETRY_MIN_MS
+    clearUnsaved()
     if (known) show(localLeaves())
   }
 

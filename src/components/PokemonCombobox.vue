@@ -31,7 +31,6 @@ const uid = useId()
 const listboxId = `${uid}-listbox`
 const optionId = (name: string) => `${uid}-opt-${name}`
 
-const input = ref<HTMLInputElement | null>(null)
 const listbox = ref<HTMLUListElement | null>(null)
 const open = ref(false)
 const activeIndex = ref(-1)
@@ -163,16 +162,14 @@ async function scrollActiveIntoView() {
   if (rect.top < listRect.top + titleHeight) list.scrollTop = top - titleHeight
   else if (rect.bottom > listRect.bottom) list.scrollTop = top + rect.height - list.clientHeight
 }
-
-defineExpose({ focus: () => input.value?.focus() })
 </script>
 
 <template>
   <div ref="field" class="combobox">
     <input
       :id="inputId"
-      ref="input"
       v-model="query"
+      class="input"
       :name="name ?? 'species'"
       role="combobox"
       autocomplete="off"
@@ -230,7 +227,14 @@ defineExpose({ focus: () => input.value?.focus() })
               @mousedown.prevent="pick(o)"
               @mousemove="activeIndex = flat.indexOf(o)"
             >
-              <img :src="iconUrl(o.id)" alt="" width="40" height="30" loading="lazy" />
+              <img
+                class="pixelated"
+                :src="iconUrl(o.id)"
+                alt=""
+                width="40"
+                height="30"
+                loading="lazy"
+              />
               <span class="num">#{{ String(o.id).padStart(3, '0') }}</span>
               <span class="label">{{ o.label }}</span>
             </li>
@@ -248,12 +252,6 @@ defineExpose({ focus: () => input.value?.focus() })
 
 input {
   width: 100%;
-  padding: 0.4rem 0.6rem;
-  border: 1px solid var(--color-border);
-  border-radius: 6px;
-  background: var(--color-background-soft);
-  color: var(--color-text);
-  font: inherit;
 }
 
 /* The selected Pokémon's sprite sits at the start of the input. */
@@ -309,10 +307,6 @@ input {
   gap: 0.5rem;
   padding: 0 0.75rem 0 0.4rem;
   cursor: pointer;
-}
-
-.option img {
-  image-rendering: pixelated;
 }
 
 .option.active {

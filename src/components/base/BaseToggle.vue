@@ -33,58 +33,20 @@ const model = defineModel<T>({ required: true })
 </template>
 
 <style scoped>
-.segments {
-  display: flex;
-}
-
 label {
   flex: 1;
-  position: relative;
-  padding: 0.45rem 0.75rem;
-  border: 1px solid var(--color-border);
-  background: var(--color-background-soft);
-  text-align: center;
   cursor: pointer;
   user-select: none;
 }
 
-.small label {
-  padding-block: 0.35rem;
-  font-size: var(--text-sm);
-}
-
-label + label {
-  border-left: 0;
-}
-
-label:first-child {
-  border-radius: 6px 0 0 6px;
-}
-
-label:last-child {
-  border-radius: 0 6px 6px 0;
-}
-
-label:hover {
-  background: var(--color-background-mute);
-}
-
 label:has(input:disabled) {
-  background: var(--color-background-soft);
   opacity: 0.45;
   cursor: not-allowed;
 }
 
-label:has(input:checked) {
-  background: var(--picked, var(--color-primary));
-  color: #fff;
-  font-weight: 600;
-}
-
-label:has(input:focus-visible) {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
-  z-index: 1;
+/* No hover effect. */
+label:has(input:disabled:not(:checked)) {
+  background: var(--color-background-soft);
 }
 
 input {

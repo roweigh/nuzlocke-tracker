@@ -13,7 +13,7 @@ import {
   type Placement,
   type PlayerPokemon,
 } from '@/stores/encounters'
-import { useSettingsStore } from '@/stores/settings'
+import { useSettingsStore, type Player } from '@/stores/settings'
 
 const props = defineProps<{
   locationSlug: string
@@ -26,10 +26,9 @@ const emit = defineEmits<{
   close: []
 }>()
 
-const GREEN = 'hsl(150, 60%, 35%)'
 const STATUSES: { value: EncounterStatus; label: string; color: string }[] = [
-  { value: 'caught', label: 'Caught', color: GREEN },
-  { value: 'fainted', label: 'Fainted', color: 'hsl(0, 65%, 48%)' },
+  { value: 'caught', label: 'Caught', color: 'var(--color-alive)' },
+  { value: 'fainted', label: 'Fainted', color: 'var(--color-dead)' },
   { value: 'missed', label: 'Missed', color: 'hsl(0, 0%, 50%)' },
 ]
 
@@ -56,27 +55,25 @@ const sides = [
 const status = ref<EncounterStatus>(props.initial?.status ?? 'caught')
 const formError = ref<string | null>(null)
 
-// Party / box (only for caught pairs). This pair's own party slot doesn't count against the limit.
+// Party / box (only for caught pairs).
 const encounters = useEncountersStore()
-const partyHasRoom = computed(() => encounters.partyHasRoom(props.locationSlug))
-const placement = ref<Placement>(
-  props.initial?.status === 'caught'
-    ? placementOf(props.initial)!
-    : partyHasRoom.value
-      ? 'party'
-      : 'box',
-)
 /**
  * Why this pair can't go in the party (only when it's full; this pair's own slot doesn't count),
  * or null. Dupe-type clashes are allowed and flagged in the party strips instead.
  */
 const partyReason = computed(() => encounters.partyBlockReason(props.locationSlug))
-
+const placement = ref<Placement>(
+  props.initial?.status === 'caught'
+    ? placementOf(props.initial)!
+    : partyReason.value
+      ? 'box'
+      : 'party',
+)
 const placements = computed<
   { value: Placement; label: string; color: string; disabled?: boolean }[]
 >(() => [
-  { value: 'party', label: 'Party', color: GREEN, disabled: !!partyReason.value },
-  { value: 'box', label: 'Boxed', color: 'hsl(210, 25%, 45%)' },
+  { value: 'party', label: 'Party', color: 'var(--color-alive)', disabled: !!partyReason.value },
+  { value: 'box', label: 'Boxed', color: 'var(--color-boxed)' },
 ])
 
 // If Party becomes unavailable, fall back to Boxed.
@@ -93,7 +90,7 @@ watch([() => sides[0].draft.species, () => sides[1].draft.species, status, place
 })
 
 /** Validates one side; returns the Pokémon, `null` for a blank side, or an error message. */
-function readSide(i: 0 | 1): PlayerPokemon | null | string {
+function readSide(i: Player): PlayerPokemon | null | string {
   const player = settings.displayName(i)
   const pokemon = sides[i].toPokemon()
   if (!pokemon) return status.value === 'missed' ? null : `Pick a Pokémon for ${player}.`

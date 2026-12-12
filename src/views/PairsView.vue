@@ -90,23 +90,16 @@ const coverageOpen = ref(false)
 
     <p v-if="!members.length" class="no-pairs">{{ page.empty }}</p>
     <PairGrid
-      v-else-if="picking"
-      :members="members"
-      :player="0"
-      :list-label="page.label"
-      :selected="selected"
-      :is-disabled="() => full"
-      disabled-title="Party is full"
-      free
-      @toggle="picker.toggle"
-    />
-    <PairGrid
       v-else
       :members="members"
       :player="0"
       :list-label="page.label"
+      :selected="picking ? selected : undefined"
+      :is-disabled="() => full"
+      disabled-title="Party is full"
       :dead="kind === 'graveyard'"
       free
+      @toggle="picker.toggle"
     />
 
     <CoverageDialog v-if="coverageOpen" @close="coverageOpen = false" />

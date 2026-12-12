@@ -6,6 +6,7 @@ import { useAttemptsStore } from '@/stores/attempts'
 import { useEncountersStore } from '@/stores/encounters'
 import { useSettingsStore } from '@/stores/settings'
 
+import { plural } from '@/utils/text'
 import BaseDialog from '../../base/BaseDialog.vue'
 import BaseToggle from '../../base/BaseToggle.vue'
 
@@ -86,9 +87,9 @@ const pct = (r: Row) => (r.max ? (r.value / r.max) * 100 : 0)
       <section v-for="s in sections" :key="s.key" class="section" :data-section="s.key">
         <h4 v-if="s.key === 'encounters'">
           <strong>{{ stats.total }}</strong>
-          {{ stats.total === 1 ? 'encounter' : 'encounters' }}
+          {{ plural(stats.total, 'encounter') }}
           <span v-if="scope === 'all'" class="runs">
-            across {{ runCount }} {{ runCount === 1 ? 'run' : 'runs' }}
+            across {{ runCount }} {{ plural(runCount, 'run') }}
           </span>
         </h4>
 
@@ -115,10 +116,6 @@ const pct = (r: Row) => (r.max ? (r.value / r.max) * 100 : 0)
 <style scoped>
 .runs {
   font-weight: 400;
-  opacity: 0.7;
-}
-
-.empty {
   opacity: 0.7;
 }
 
@@ -169,12 +166,12 @@ h4 {
 }
 
 .row.alive {
-  --tone: hsl(150, 60%, 35%);
+  --tone: var(--color-alive);
 }
 
 .row.dead,
 .row.blunder {
-  --tone: hsl(0, 65%, 48%);
+  --tone: var(--color-dead);
 }
 
 .row.missed {

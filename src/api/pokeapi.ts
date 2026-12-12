@@ -56,27 +56,49 @@ export function getRegion(id: number): Promise<Region> {
   return getJson<Region>(`/region/${id}`)
 }
 
-const locationSpeciesCache = new Map<string, Promise<NamedResource[]>>()
+// --- Caching ----------------------------------------------------------------------------------
+
+const caches: Map<string, unknown>[] = []
+
+/** An in-memory cache for the session (see `cachedFetch`). */
+function newCache<T>(): Map<string, Promise<T>> {
+  const cache = new Map<string, Promise<T>>()
+  caches.push(cache)
+  return cache
+}
+
+/** Fetches through `cache`, forgetting the entry if the request fails (so it can be retried). */
+function cachedFetch<T>(cache: Map<string, Promise<T>>, key: string, fetcher: () => Promise<T>) {
+  let cached = cache.get(key)
+  if (!cached) {
+    cached = fetcher().catch((e: unknown) => {
+      cache.delete(key)
+      throw e
+    })
+    cache.set(key, cached)
+  }
+  return cached
+}
+
+/** Test helper: forget cached API responses. */
+export function clearCache(): void {
+  for (const cache of caches) cache.clear()
+}
+
+const locationSpeciesCache = newCache<NamedResource[]>()
 
 /**
  * Pokémon that can be encountered at a location in any of the given game versions
  * (e.g. `['black-2', 'white-2']`), across all of the location's areas. De-duplicated, sorted by id.
- * Cached in memory per location for the session; a failed request is not cached.
+ * Cached per location.
  */
 export function getLocationSpecies(
   slug: string,
   versions: readonly string[],
 ): Promise<NamedResource[]> {
-  const key = `${slug}|${versions.join(',')}`
-  let cached = locationSpeciesCache.get(key)
-  if (!cached) {
-    cached = fetchLocationSpecies(slug, versions).catch((e: unknown) => {
-      locationSpeciesCache.delete(key) // allow a retry after a failure
-      throw e
-    })
-    locationSpeciesCache.set(key, cached)
-  }
-  return cached
+  return cachedFetch(locationSpeciesCache, `${slug}|${versions.join(',')}`, () =>
+    fetchLocationSpecies(slug, versions),
+  )
 }
 
 async function fetchLocationSpecies(
@@ -97,17 +119,15 @@ async function fetchLocationSpecies(
   return [...byName.values()].sort((a, b) => idFromUrl(a.url) - idFromUrl(b.url))
 }
 
-let speciesCache: Promise<NamedResource[]> | null = null
+const speciesListCache = newCache<NamedResource[]>()
 
 /** All species up to `maxId` (649 = end of Gen V, the B2W2 National Dex). Fetched once per session. */
-export function listSpecies(maxId = 649): Promise<NamedResource[]> {
-  speciesCache ??= getJson<PagedResponse<NamedResource>>('/pokemon-species?limit=1025')
-    .catch((e: unknown) => {
-      speciesCache = null // allow a retry after a failure
-      throw e
-    })
-    .then((page) => page.results)
-  return speciesCache.then((all) => all.filter((s) => idFromUrl(s.url) <= maxId))
+export async function listSpecies(maxId = 649): Promise<NamedResource[]> {
+  const all = await cachedFetch(speciesListCache, 'all', async () => {
+    const page = await getJson<PagedResponse<NamedResource>>('/pokemon-species?limit=1025')
+    return page.results
+  })
+  return all.filter((s) => idFromUrl(s.url) <= maxId)
 }
 
 interface PokemonTypeSlot {
@@ -135,45 +155,25 @@ export function generationNumber(name: string): number {
   return total
 }
 
-export interface PokemonType {
-  /** e.g. `psychic` */
-  name: string
-  /** PokéAPI type id, e.g. 14 for psychic. */
-  id: number
-}
-
-const toTypes = (slots: PokemonTypeSlot[]): PokemonType[] =>
-  [...slots]
-    .sort((a, b) => a.slot - b.slot)
-    .map((s) => ({ name: s.type.name, id: idFromUrl(s.type.url) }))
-
-const typesCache = new Map<string, Promise<PokemonType[]>>()
+const typesCache = newCache<string[]>()
 
 /**
- * A Pokémon's types as they were in `generation` (default 5, Black 2 / White 2) — e.g. Clefairy is
- * Normal, not Fairy. Cached per Pokémon for the session; a failed request is not cached.
+ * A Pokémon's types (e.g. `['water', 'ghost']`, primary first) as they were in `generation`
+ * (default 5, Black 2 / White 2): Clefairy is Normal, not Fairy. Cached per Pokémon.
  */
-export function getPokemonTypes(id: number, generation = 5): Promise<PokemonType[]> {
-  const key = `${id}:${generation}`
-  let cached = typesCache.get(key)
-  if (!cached) {
-    cached = getJson<Pokemon>(`/pokemon/${id}`)
-      .then((p) => {
-        // past_types entries apply up to and including their generation; the closest one at or
-        // after the target generation wins. If none applies, the current types are correct.
-        const past = (p.past_types ?? [])
-          .map((pt) => ({ gen: generationNumber(pt.generation.name), types: pt.types }))
-          .filter((pt) => pt.gen >= generation)
-          .sort((a, b) => a.gen - b.gen)[0]
-        return toTypes(past ? past.types : p.types)
-      })
-      .catch((e: unknown) => {
-        typesCache.delete(key) // allow a retry after a failure
-        throw e
-      })
-    typesCache.set(key, cached)
-  }
-  return cached
+export function getPokemonTypes(id: number, generation = 5): Promise<string[]> {
+  return cachedFetch(typesCache, `${id}:${generation}`, async () => {
+    const p = await getJson<Pokemon>(`/pokemon/${id}`)
+    // past_types entries apply up to and including their generation; the closest one at or after
+    // the target generation wins. If none applies, the current types are correct.
+    const past = (p.past_types ?? [])
+      .map((pt) => ({ gen: generationNumber(pt.generation.name), types: pt.types }))
+      .filter((pt) => pt.gen >= generation)
+      .sort((a, b) => a.gen - b.gen)[0]
+    return [...(past ? past.types : p.types)]
+      .sort((a, b) => a.slot - b.slot)
+      .map((s) => s.type.name)
+  })
 }
 
 interface ChainLink {
@@ -191,27 +191,11 @@ interface PokemonSpecies {
   is_mythical: boolean
 }
 
-const chainCache = new Map<string, Promise<EvolutionChain>>()
-const evolutionsCache = new Map<string, Promise<NamedResource[]>>()
-const speciesFlagsCache = new Map<string, Promise<SpeciesFlags>>()
+const speciesCache = newCache<PokemonSpecies>()
+const chainCache = newCache<EvolutionChain>()
 
-export interface SpeciesFlags {
-  legendary: boolean
-  mythical: boolean
-}
-
-/** Fetches through `cache`, forgetting the entry if the request fails (so it can be retried). */
-function cachedFetch<T>(cache: Map<string, Promise<T>>, key: string, fetcher: () => Promise<T>) {
-  let cached = cache.get(key)
-  if (!cached) {
-    cached = fetcher().catch((e: unknown) => {
-      cache.delete(key)
-      throw e
-    })
-    cache.set(key, cached)
-  }
-  return cached
-}
+const getSpecies = (id: number) =>
+  cachedFetch(speciesCache, String(id), () => getJson<PokemonSpecies>(`/pokemon-species/${id}`))
 
 function findLink(link: ChainLink, speciesId: number): ChainLink | undefined {
   if (idFromUrl(link.species.url) === speciesId) return link
@@ -224,37 +208,27 @@ function findLink(link: ChainLink, speciesId: number): ChainLink | undefined {
 
 /**
  * The species a species evolves into next (e.g. Purrloin → Liepard; Eevee → its eeveelutions),
- * limited to ids up to `maxId` (649 = Gen V). Empty for fully evolved species. Cached per species.
+ * limited to ids up to `maxId` (649 = Gen V). Empty for fully evolved species.
  */
-export function getNextEvolutions(speciesId: number, maxId = 649): Promise<NamedResource[]> {
-  return cachedFetch(evolutionsCache, `${speciesId}:${maxId}`, async () => {
-    const species = await getJson<PokemonSpecies>(`/pokemon-species/${speciesId}`)
-    const chainUrl = species.evolution_chain?.url
-    if (!chainUrl) return []
-    const { chain } = await cachedFetch(chainCache, chainUrl, () =>
-      getJsonUrl<EvolutionChain>(chainUrl),
-    )
-    const link = findLink(chain, speciesId)
-    return (link?.evolves_to ?? []).map((l) => l.species).filter((s) => idFromUrl(s.url) <= maxId)
-  })
+export async function getNextEvolutions(speciesId: number, maxId = 649): Promise<NamedResource[]> {
+  const chainUrl = (await getSpecies(speciesId)).evolution_chain?.url
+  if (!chainUrl) return []
+  const { chain } = await cachedFetch(chainCache, chainUrl, () =>
+    getJsonUrl<EvolutionChain>(chainUrl),
+  )
+  const link = findLink(chain, speciesId)
+  return (link?.evolves_to ?? []).map((l) => l.species).filter((s) => idFromUrl(s.url) <= maxId)
 }
 
-/** Whether a species is legendary or mythical (PokéAPI species flags). Cached per species. */
-export function getSpeciesFlags(speciesId: number): Promise<SpeciesFlags> {
-  return cachedFetch(speciesFlagsCache, String(speciesId), async () => {
-    const species = await getJson<PokemonSpecies>(`/pokemon-species/${speciesId}`)
-    return { legendary: !!species.is_legendary, mythical: !!species.is_mythical }
-  })
+export interface SpeciesFlags {
+  legendary: boolean
+  mythical: boolean
 }
 
-/** Test helper: forget cached API responses. */
-export function clearCache(): void {
-  speciesCache = null
-  locationSpeciesCache.clear()
-  typesCache.clear()
-  chainCache.clear()
-  evolutionsCache.clear()
-  speciesFlagsCache.clear()
+/** Whether a species is legendary or mythical (PokéAPI species flags). */
+export async function getSpeciesFlags(speciesId: number): Promise<SpeciesFlags> {
+  const species = await getSpecies(speciesId)
+  return { legendary: !!species.is_legendary, mythical: !!species.is_mythical }
 }
 
 const SPRITE_BASE = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon'
@@ -274,11 +248,6 @@ export function idFromUrl(url: string): number {
   const match = url.match(/\/(\d+)\/?$/)
   if (!match) throw new Error(`No id in URL: ${url}`)
   return Number(match[1])
-}
-
-/** Picks the English entry from a localized `names` array. */
-export function englishName(names: Name[], fallback: string): string {
-  return names.find((n) => n.language.name === 'en')?.name ?? fallback
 }
 
 /** Turns an API slug into a display name: `route-1` → `Route 1`. */

@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { mdiChartBar, mdiCog, mdiShareVariant } from '@mdi/js'
 import { formatSlug } from '@/api/pokeapi'
+import { useNextCapScroll } from '@/composables/useNextCapScroll'
 import { TYPE_COLORS } from '@/data/typeColors'
 import { useAuthStore } from '@/stores/auth'
 import { useProgressStore } from '@/stores/progress'
@@ -14,13 +15,12 @@ import RunStatsDialog from './dialog/RunStatsDialog.vue'
 import ShareDialog from './dialog/ShareDialog.vue'
 import SignInDialog from './dialog/SignInDialog.vue'
 
-const emit = defineEmits<{ scrollToNextCap: [] }>()
-
 const auth = useAuthStore()
 const progress = useProgressStore()
 const settings = useSettingsStore()
 const share = useShareStore()
 const route = useRoute()
+const nextCap = useNextCapScroll()
 
 /** The next cap points into the encounter list, so it's only shown on that page. */
 const onEncounters = computed(() => route.meta.page === '')
@@ -72,22 +72,22 @@ const nextCapTitle = computed(() => {
       <button
         v-if="progress.nextCap"
         type="button"
-        class="next-cap"
+        class="pill next-cap"
         :class="{ 'no-type': settings.randomized }"
         :style="{ '--type': TYPE_COLORS[progress.nextCap.specialty] ?? '#888' }"
         :title="nextCapTitle"
-        @click="emit('scrollToNextCap')"
+        @click="nextCap.request"
       >
         <span aria-live="polite">
           Next cap · Lv {{ progress.nextCap.level }} · {{ progress.nextCap.name }}
         </span>
       </button>
-      <span v-else class="next-cap done" aria-live="polite">All caps cleared</span>
+      <span v-else class="pill next-cap done" aria-live="polite">All caps cleared</span>
     </template>
     <button
       v-if="syncProblem"
       type="button"
-      class="sync-problem"
+      class="pill sync-problem"
       :title="share.error ?? undefined"
       @click="shareOpen = true"
     >
@@ -139,7 +139,7 @@ h2 {
   font-weight: 600;
 }
 
-/* Share, team, stats and settings buttons at the end of the title row. */
+/* Share, stats and settings buttons at the end of the title row. */
 .title-actions {
   display: inline-flex;
   gap: 0.25rem;
@@ -147,17 +147,7 @@ h2 {
 }
 
 .next-cap {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.15rem 0.6rem;
-  border: 1px solid hsl(38, 95%, 50%);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--color-text);
-  font-family: inherit;
-  font-size: var(--text-sm);
-  font-weight: 600;
+  border-color: var(--color-warning);
   font-variant-numeric: tabular-nums;
 }
 
@@ -191,24 +181,7 @@ button.next-cap:hover {
 
 /* Shared run that isn't saving: click for details. */
 .sync-problem {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.15rem 0.6rem;
-  border: 1px solid var(--color-error);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--color-text);
-  font-family: inherit;
-  font-size: var(--text-sm);
-  font-weight: 600;
+  border-color: var(--color-error);
   cursor: pointer;
-}
-
-.sync-problem .dot {
-  width: 0.55rem;
-  height: 0.55rem;
-  border-radius: 50%;
-  background: var(--color-error);
 }
 </style>

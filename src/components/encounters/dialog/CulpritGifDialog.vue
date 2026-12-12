@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { formatSlug, getSpeciesFlags } from '@/api/pokeapi'
+import { getSpeciesFlags } from '@/api/pokeapi'
 import { culpritGif, isUnluckyPlayer } from '@/data/jokes'
 import type { Encounter } from '@/stores/encounters'
-import { useSettingsStore } from '@/stores/settings'
+import { useSettingsStore, type Player } from '@/stores/settings'
+import { pokemonName } from '@/utils/names'
 import BaseButton from '../../base/BaseButton.vue'
 import BaseDialog from '../../base/BaseDialog.vue'
 
@@ -13,7 +14,7 @@ import BaseDialog from '../../base/BaseDialog.vue'
  */
 const props = defineProps<{
   encounter: Encounter
-  faintedBy: 0 | 1
+  faintedBy: Player
 }>()
 
 const emit = defineEmits<{ close: [] }>()
@@ -23,16 +24,16 @@ const settings = useSettingsStore()
 /** e.g. "Roy's Twin fainted." */
 const heading = computed(() => {
   const p = props.encounter.players[props.faintedBy]
-  const name = props.encounter.nickname || (p ? formatSlug(p.species) : 'Pokémon')
+  const name = pokemonName(p?.species ?? 'pokémon', props.encounter.nickname)
   return `${settings.displayName(props.faintedBy)}'s ${name} fainted.`
 })
 
 const culpritPlayer = computed(() => settings.displayName(props.faintedBy))
 
-// Legendary/mythical check (PokéAPI species flags). Not needed for Roweigh, who always gets the
-// unlucky GIF; while it loads the GIF waits, so it doesn't flash the sandwich first.
 /** The death cost a legendary: the culprit's own, or Roweigh's that was linked to it. */
 const legendary = ref(false)
+// Not checked for Roweigh, who always gets the unlucky GIF. The GIF waits for the check, so it
+// doesn't flash the sandwich first.
 const checking = ref(!isUnluckyPlayer(culpritPlayer.value))
 
 const gif = computed(() => culpritGif(culpritPlayer.value, legendary.value))
@@ -68,8 +69,6 @@ onMounted(async () => {
     />
     <div v-else class="gif placeholder">GIF goes here: add {{ expectedFile }}</div>
 
-    <p v-if="gif.caption" class="caption">{{ gif.caption }}</p>
-
     <template #actions>
       <BaseButton autofocus variant="primary" @click="emit('close')">OK</BaseButton>
     </template>
@@ -96,12 +95,6 @@ onMounted(async () => {
   border: 2px dashed var(--color-border);
   font-size: var(--text-sm);
   opacity: 0.6;
-}
-
-.caption {
-  font-size: var(--text-sm);
-  text-align: center;
-  opacity: 0.8;
 }
 
 .dialog :deep(.actions) {

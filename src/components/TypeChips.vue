@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { formatSlug, type PokemonType } from '@/api/pokeapi'
+import { formatSlug } from '@/api/pokeapi'
 import { TYPE_COLORS } from '@/data/typeColors'
 
 defineProps<{
-  types: PokemonType[]
+  /** Type names, e.g. `water`. */
+  types: string[]
   /** A type that breaks the dupe-type clause; its chip gets a thicker border. */
   clashType?: string | null
 }>()
@@ -13,12 +14,12 @@ defineProps<{
   <span class="types">
     <span
       v-for="t in types"
-      :key="t.id"
+      :key="t"
       class="type"
-      :class="{ clash: clashType === t.name }"
-      :style="{ '--type': TYPE_COLORS[t.name] ?? '#888' }"
+      :class="{ clash: clashType === t }"
+      :style="{ '--type': TYPE_COLORS[t] ?? '#888' }"
     >
-      {{ formatSlug(t.name) }}
+      {{ formatSlug(t) }}
     </span>
   </span>
 </template>

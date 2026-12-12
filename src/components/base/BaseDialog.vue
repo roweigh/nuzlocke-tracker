@@ -65,7 +65,7 @@ onMounted(() => dialog.value?.showModal())
             type="submit"
             :disabled="confirmDisabled"
           >
-            <BaseIcon v-if="confirmIcon" :icon="confirmIcon" />
+            <BaseIcon v-if="confirmIcon" :icon="confirmIcon" size="xs" />
             {{ confirmText }}
           </BaseButton>
         </slot>
@@ -115,10 +115,5 @@ h3 {
   align-items: center;
   justify-content: flex-end;
   gap: 0.5rem;
-}
-
-.confirm svg {
-  width: 1.1rem;
-  height: 1.1rem;
 }
 </style>

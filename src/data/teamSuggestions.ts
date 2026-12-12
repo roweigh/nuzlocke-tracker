@@ -1,10 +1,6 @@
-import type { Encounter } from '@/stores/encounters'
+import type { PairMember } from '@/stores/encounters'
+import type { Player, TeamRanking } from '@/stores/settings'
 import { bitCount, defenseMasks, typesIn, type TypeName } from './typeChart'
-
-export interface Candidate {
-  slug: string
-  encounter: Encounter
-}
 
 export interface SuggestedTeam {
   /** The pairs' location slugs, strongest first. */
@@ -25,8 +21,6 @@ export interface Coverage {
   uncovered: TypeName[][]
 }
 
-export type TeamRank = 'level' | 'closest' | 'coverage'
-
 export interface TeamSuggestions {
   /** Pairs per team (6, or fewer when 6 can't satisfy the clause). 0 = no candidates. */
   size: number
@@ -40,7 +34,7 @@ export interface TeamSuggestions {
 
 interface Options {
   /** Players whose Pokémon count (both in a soul link, just player 1 otherwise). */
-  players: (0 | 1)[]
+  players: Player[]
   /** Party size. */
   partySize?: number
   /** How many top teams to return. */
@@ -52,7 +46,7 @@ interface Options {
    * (fewest swaps), then level; with an empty party that's the same as 'level'. 'coverage': resists
    * the most attacking types first, then fewest uncovered weaknesses, then level.
    */
-  rank?: TeamRank
+  rank?: TeamRanking
   /** The current party's slugs (for 'closest'). */
   party?: string[]
   /** A Pokémon's full types (for 'coverage'); unknown types count as resisting nothing. */
@@ -80,7 +74,7 @@ interface Prepared {
  * active players' Pokémon in the party. Combinations, not permutations. Uses the largest team size
  * that has any valid team, ranked by total level or by closeness to the current party.
  */
-export function suggestTeams(candidates: Candidate[], options: Options): TeamSuggestions {
+export function suggestTeams(candidates: PairMember[], options: Options): TeamSuggestions {
   const {
     players,
     partySize = 6,

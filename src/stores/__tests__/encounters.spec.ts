@@ -512,7 +512,7 @@ describe('dupe-type clause', () => {
 
   it('back-fills missing primary types', async () => {
     vi.mocked(getPokemonTypes).mockImplementation((id) =>
-      Promise.resolve(id === 504 ? [{ name: 'normal', id: 1 }] : [{ name: 'dark', id: 17 }]),
+      Promise.resolve(id === 504 ? ['normal'] : ['dark']),
     )
     const store = useEncountersStore()
     store.save('a', pairOf(mon('patrat', 504), mon('purrloin', 509)))

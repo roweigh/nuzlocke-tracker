@@ -2,8 +2,7 @@ import { ref } from 'vue'
 import { acceptHMRUpdate, defineStore } from 'pinia'
 import { syncConfigured } from '@/sync/config'
 import { getAuthApi, type AuthApi, type User } from '@/sync/auth'
-
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
+import { errorMessage } from '@/utils/text'
 
 const NOT_ENABLED =
   "Google sign-in isn't enabled for this site yet (Firebase console → Authentication → Sign-in method → Google)."
@@ -38,7 +37,7 @@ export const useAuthStore = defineStore('auth', () => {
       try {
         api = await getAuthApi()
       } catch (e) {
-        error.value = `Couldn't load sign-in: ${message(e)}`
+        error.value = `Couldn't load sign-in: ${errorMessage(e)}`
         ready.value = true
         return
       }
@@ -64,7 +63,7 @@ export const useAuthStore = defineStore('auth', () => {
       const code = (e as { code?: string } | null)?.code
       // Closing the popup isn't an error worth showing.
       if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') {
-        error.value = (code && SETUP_ERRORS[code]) ?? `Couldn't sign in: ${message(e)}`
+        error.value = (code && SETUP_ERRORS[code]) ?? `Couldn't sign in: ${errorMessage(e)}`
       }
     } finally {
       busy.value = false

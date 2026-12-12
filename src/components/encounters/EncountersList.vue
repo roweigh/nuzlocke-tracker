@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { formatSlug, idFromUrl, type NamedResource } from '@/api/pokeapi'
+import { computed, ref, watch } from 'vue'
+import { idFromUrl, type NamedResource } from '@/api/pokeapi'
 
+import { useNextCapScroll } from '@/composables/useNextCapScroll'
 import { useAttemptsStore } from '@/stores/attempts'
 import { useProgressStore } from '@/stores/progress'
+import { locationName } from '@/utils/names'
 
 import EncounterRow from './EncounterRow.vue'
 import TrainerRow from './TrainerRow.vue'
@@ -11,7 +13,7 @@ import TrainerRow from './TrainerRow.vue'
 import { B2W2_PROGRESSION } from '@/data/progression/b2w2'
 import { B2W2_LEVEL_CAPS, type LevelCap } from '@/data/progression/b2w2LevelCaps'
 import { orderLocations } from '@/data/progression/order'
-import { STARTER_NAME, STARTER_SLUG } from '@/data/progression/starter'
+import { STARTER_SLUG } from '@/data/progression/starter'
 
 const attempts = useAttemptsStore()
 const progress = useProgressStore()
@@ -21,11 +23,11 @@ const order = [...new Set([...B2W2_PROGRESSION.story, ...B2W2_PROGRESSION.postGa
 
 /** Every location in one list: the starter, then the story, then post-game. */
 const items = computed(() => [
-  { id: STARTER_SLUG, slug: STARTER_SLUG, name: STARTER_NAME },
+  { id: STARTER_SLUG, slug: STARTER_SLUG, name: locationName(STARTER_SLUG) },
   ...orderLocations(props.locations, order).map((l) => ({
     id: idFromUrl(l.url),
     slug: l.name,
-    name: formatSlug(l.name).replace(/^Unova /, ''),
+    name: locationName(l.name),
   })),
 ])
 
@@ -45,7 +47,17 @@ function scrollToNextCap() {
     ?.scrollIntoView({ block: 'center', behavior: reduceMotion ? 'auto' : 'smooth' })
 }
 
-defineExpose({ scrollToNextCap })
+// The next-cap button was clicked: scroll, or wait until the list is there.
+const nextCap = useNextCapScroll()
+watch(
+  [nextCap.pending, list],
+  ([pending, el]) => {
+    if (!pending || !el) return
+    nextCap.done()
+    scrollToNextCap()
+  },
+  { flush: 'post', immediate: true },
+)
 </script>
 
 <template>
@@ -57,8 +69,8 @@ defineExpose({ scrollToNextCap })
     :data-attempt="attempts.activeId"
   >
     <!-- Keyed by attempt so each row's local state (expanded, dialogs) resets on switching. -->
-    <template v-for="(loc, i) in items" :key="`${attempts.activeId}:${loc.id}`">
-      <EncounterRow :index="i + 1" :name="loc.name" :slug="loc.slug" />
+    <template v-for="loc in items" :key="`${attempts.activeId}:${loc.id}`">
+      <EncounterRow :name="loc.name" :slug="loc.slug" />
       <TrainerRow v-for="cap in capsAfter.get(loc.slug) ?? []" :key="cap.id" :cap="cap" />
     </template>
   </div>

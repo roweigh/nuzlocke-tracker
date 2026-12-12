@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { formatSlug } from '@/api/pokeapi'
-import type { Encounter } from '@/stores/encounters'
-import { useSettingsStore } from '@/stores/settings'
+import type { Encounter, FaintedBy } from '@/stores/encounters'
+import { useSettingsStore, type Player } from '@/stores/settings'
+import { fullName } from '@/utils/names'
 import BaseDialog from '../../base/BaseDialog.vue'
 import PokemonSprite from '../../PokemonSprite.vue'
 
@@ -9,18 +10,17 @@ import PokemonSprite from '../../PokemonSprite.vue'
 const props = defineProps<{ encounter: Encounter }>()
 
 const emit = defineEmits<{
-  pick: [faintedBy: 0 | 1 | 'shared']
+  pick: [faintedBy: FaintedBy]
   close: []
 }>()
 
 const settings = useSettingsStore()
 
 /** e.g. "Roy's Twin (Patrat)", or "Roy's Patrat" without a nickname. */
-function label(i: 0 | 1): string {
+function label(i: Player): string {
   const p = props.encounter.players[i]
   const species = p ? formatSlug(p.species) : '—'
-  const name = props.encounter.nickname ? `${props.encounter.nickname} (${species})` : species
-  return `${settings.displayName(i)}'s ${name}`
+  return `${settings.displayName(i)}'s ${fullName(species, props.encounter.nickname)}`
 }
 </script>
 

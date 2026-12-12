@@ -1,8 +1,11 @@
-import { computed, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import { acceptHMRUpdate, defineStore } from 'pinia'
-import { readSaved, writeSaved } from './trackerStorage'
+import { persist, readSaved } from './trackerStorage'
 
 export const SETTINGS_KEY = 'nuzlocke-tracker:settings'
+
+/** A player: 0 is player 1, 1 is player 2 (soul link only). */
+export type Player = 0 | 1
 
 /** How "Suggest team" orders valid teams. */
 export type TeamRanking = 'level' | 'closest' | 'coverage'
@@ -79,33 +82,23 @@ export const useSettingsStore = defineStore('settings', () => {
   const teamRanking = ref<TeamRanking>(initial.teamRanking)
   const runName = ref(initial.runName)
 
-  watch(
-    [playerNames, soulLink, randomized, levelRanking, teamRanking, runName],
-    () => {
-      try {
-        writeSaved(
-          SETTINGS_KEY,
-          JSON.stringify({
-            playerNames: playerNames.value,
-            soulLink: soulLink.value,
-            randomized: randomized.value,
-            levelRanking: levelRanking.value,
-            teamRanking: teamRanking.value,
-            runName: runName.value,
-          }),
-        )
-      } catch {
-        // Storage blocked — keep working in memory.
-      }
-    },
-    { deep: true },
-  )
+  /** Every setting as plain data (what's saved and shared). */
+  const snapshot = (): Settings => ({
+    playerNames: playerNames.value,
+    soulLink: soulLink.value,
+    randomized: randomized.value,
+    levelRanking: levelRanking.value,
+    teamRanking: teamRanking.value,
+    runName: runName.value,
+  })
+
+  persist(SETTINGS_KEY, snapshot)
 
   /** The players in this run: both for a soul link, just player 1 otherwise. */
-  const players = computed<(0 | 1)[]>(() => (soulLink.value ? [0, 1] : [0]))
+  const players = computed<Player[]>(() => (soulLink.value ? [0, 1] : [0]))
 
   /** Player name for display, falling back to "Player N" when left blank. */
-  function displayName(i: 0 | 1): string {
+  function displayName(i: Player): string {
     return playerNames.value[i].trim() || `Player ${i + 1}`
   }
 
@@ -131,6 +124,7 @@ export const useSettingsStore = defineStore('settings', () => {
     runName,
     players,
     displayName,
+    snapshot,
     replace,
     reload,
   }

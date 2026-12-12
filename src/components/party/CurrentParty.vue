@@ -4,7 +4,7 @@ import { mdiAccountGroup } from '@mdi/js'
 import { formatSlug } from '@/api/pokeapi'
 
 import { PARTY_LIMIT, useEncountersStore } from '@/stores/encounters'
-import { useSettingsStore } from '@/stores/settings'
+import { useSettingsStore, type Player } from '@/stores/settings'
 import { useShareStore } from '@/stores/share'
 
 import type { Clash } from '../PokemonSprite.vue'
@@ -17,7 +17,7 @@ const settings = useSettingsStore()
 const store = useEncountersStore()
 const share = useShareStore()
 
-const props = defineProps<{ player: 0 | 1 }>() // 0 = left strip (player 1), 1 = right strip (player 2).
+const props = defineProps<{ player: Player }>() // 0 = left strip (player 1), 1 = right strip (player 2).
 const addPartyDialog = ref(false)
 const suggestOpen = ref(false)
 

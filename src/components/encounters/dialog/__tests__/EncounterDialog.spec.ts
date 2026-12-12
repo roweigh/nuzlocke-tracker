@@ -27,12 +27,12 @@ const pokemon = (name: string, id: number) => ({
 })
 
 /** Gen V primary types used in these tests. */
-const TYPES: Record<number, { name: string; id: number }> = {
-  122: { name: 'psychic', id: 14 },
-  504: { name: 'normal', id: 1 },
-  506: { name: 'normal', id: 1 },
-  509: { name: 'dark', id: 17 },
-  550: { name: 'water', id: 11 },
+const TYPES: Record<number, string> = {
+  122: 'psychic',
+  504: 'normal',
+  506: 'normal',
+  509: 'dark',
+  550: 'water',
 }
 
 let pinia: Pinia

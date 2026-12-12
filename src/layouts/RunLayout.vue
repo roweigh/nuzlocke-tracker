@@ -3,7 +3,6 @@ import { onMounted } from 'vue'
 import { RouterView } from 'vue-router'
 import PartyStrips from '@/components/party/PartyStrips.vue'
 import RunHeader from '@/components/RunHeader.vue'
-import { useNextCapScroll } from '@/composables/useNextCapScroll'
 import { useShareStore } from '@/stores/share'
 
 /**
@@ -11,10 +10,6 @@ import { useShareStore } from '@/stores/share'
  * mounted while switching pages.
  */
 const share = useShareStore()
-const nextCap = useNextCapScroll()
-
-/** Scroll the encounter list to the next cap (once it has loaded). */
-const showNextCap = () => nextCap.request()
 
 // Open the shared run in a `/run/<id>` link.
 onMounted(() => share.init())
@@ -22,7 +17,7 @@ onMounted(() => share.init())
 
 <template>
   <section>
-    <RunHeader @scroll-to-next-cap="showNextCap" />
+    <RunHeader />
     <!-- After the header: on narrow screens the party rows sit below the attempt tabs. -->
     <PartyStrips />
     <RouterView />

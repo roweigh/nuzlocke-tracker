@@ -21,11 +21,7 @@ export function useFullTypes(speciesIds: Ref<number[]>, enabled: Ref<boolean> = 
       const next = new Map(types.value)
       let failures = 0
       loaded.forEach((r, i) => {
-        if (r.status === 'fulfilled')
-          next.set(
-            missing[i]!,
-            r.value.map((t) => t.name),
-          )
+        if (r.status === 'fulfilled') next.set(missing[i]!, r.value)
         else failures++
       })
       types.value = next

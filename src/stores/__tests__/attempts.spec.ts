@@ -13,7 +13,6 @@ describe('attempts store', () => {
     const attempts = useAttemptsStore()
     expect(attempts.attempts).toEqual([{ id: 'run-1', name: 'Run 1' }])
     expect(attempts.activeId).toBe('run-1')
-    expect(attempts.active.name).toBe('Run 1')
   })
 
   it('adds the next run and selects it', () => {

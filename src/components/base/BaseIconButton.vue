@@ -17,7 +17,7 @@ withDefaults(
 
 <template>
   <button type="button" class="icon-button" :aria-label="label" :title="label">
-    <BaseIcon :icon="icon" />
+    <BaseIcon :icon="icon" size="fill" />
   </button>
 </template>
 
@@ -35,11 +35,6 @@ withDefaults(
   color: var(--color-text);
   opacity: 0.75;
   cursor: pointer;
-}
-
-.icon-button svg {
-  width: 100%;
-  height: 100%;
 }
 
 .icon-button:hover:not(:disabled),

@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref } from 'vue'
+import { computed, ref } from 'vue'
 
+import { useFlash } from '@/composables/useFlash'
 import { useAuthStore } from '@/stores/auth'
 import { useSettingsStore } from '@/stores/settings'
 import { isEmail, normalizeEmail, useShareStore, type Member } from '@/stores/share'
@@ -37,17 +38,14 @@ function create() {
   void share.start(validDraft.value ? [validDraft.value] : [])
 }
 
-const invited = ref(false)
-let invitedTimer: ReturnType<typeof setTimeout> | undefined
+const { on: invited, flash: flashInvited } = useFlash()
 
 /** Invites the typed email to the shared run (owner only). */
 async function invite() {
   draftInvalid.value = !validDraft.value
   if (!validDraft.value || !(await share.addInvite(validDraft.value))) return
   draft.value = ''
-  invited.value = true
-  clearTimeout(invitedTimer)
-  invitedTimer = setTimeout(() => (invited.value = false), 1500)
+  flashInvited()
 }
 
 function removeMember(member: Member) {
@@ -62,16 +60,13 @@ function signOut() {
   void auth.signOut()
 }
 
-const copied = ref(false)
-let copiedTimer: ReturnType<typeof setTimeout> | undefined
+const { on: copied, flash: flashCopied } = useFlash()
 
 async function copy() {
   if (!share.link) return
   try {
     await navigator.clipboard.writeText(share.link)
-    copied.value = true
-    clearTimeout(copiedTimer)
-    copiedTimer = setTimeout(() => (copied.value = false), 1500)
+    flashCopied()
   } catch {
     // Clipboard blocked: the link field is selectable instead.
   }
@@ -93,11 +88,6 @@ const problem = computed(() => {
   if (share.status === 'error') return 'Not connected'
   if (share.status !== 'offline') return null
   return 'Offline: unsaved changes will be sent when the connection is back'
-})
-
-onUnmounted(() => {
-  clearTimeout(copiedTimer)
-  clearTimeout(invitedTimer)
 })
 </script>
 
@@ -127,8 +117,10 @@ onUnmounted(() => {
           :aria-invalid="draftInvalid"
           @input="draftInvalid = false"
         />
-        <p v-if="draftInvalid" class="error" role="alert">Enter someone else's email address.</p>
-        <p v-if="share.error" class="error" role="alert">{{ share.error }}</p>
+        <p v-if="draftInvalid" class="error small" role="alert">
+          Enter someone else's email address.
+        </p>
+        <p v-if="share.error" class="error small" role="alert">{{ share.error }}</p>
         <BaseButton type="submit" variant="primary" class="create" :disabled="!canCreate">
           {{ share.status === 'connecting' ? 'Creating…' : 'Create share link' }}
         </BaseButton>
@@ -161,9 +153,11 @@ onUnmounted(() => {
         />
         <BaseButton type="submit" class="invite">{{ invited ? 'Invited!' : 'Invite' }}</BaseButton>
       </form>
-      <p v-if="draftInvalid" class="error" role="alert">Enter someone else's email address.</p>
+      <p v-if="draftInvalid" class="error small" role="alert">
+        Enter someone else's email address.
+      </p>
       <p v-if="problem" class="status"><span class="dot" aria-hidden="true" />{{ problem }}</p>
-      <p v-if="share.error" class="error" role="alert">{{ share.error }}</p>
+      <p v-if="share.error" class="error small" role="alert">{{ share.error }}</p>
       <div v-if="share.members.length" class="members">
         <h4>Members</h4>
         <ul>
@@ -194,11 +188,6 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.status,
-.error {
-  font-size: var(--text-sm);
-}
-
 .link-row {
   display: flex;
   gap: 0.5rem;
@@ -211,16 +200,10 @@ onUnmounted(() => {
 }
 
 .status {
+  font-size: var(--text-sm);
   display: flex;
   align-items: center;
   gap: 0.45rem;
-}
-
-.dot {
-  width: 0.55rem;
-  height: 0.55rem;
-  border-radius: 50%;
-  background: var(--color-error);
 }
 
 .members h4 {

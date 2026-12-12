@@ -18,7 +18,7 @@ beforeEach(() => {
   localStorage.clear()
   pinia = createPinia()
   setActivePinia(pinia)
-  vi.mocked(getPokemonTypes).mockResolvedValue([{ name: 'normal', id: 1 }])
+  vi.mocked(getPokemonTypes).mockResolvedValue(['normal'])
 })
 
 const byId = (id: string) => B2W2_LEVEL_CAPS.find((c) => c.id === id)!

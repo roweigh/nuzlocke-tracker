@@ -30,11 +30,10 @@ const links = computed(() => {
 <template>
   <header class="app-header">
     <h1>Nuzlocke Tracker</h1>
-    <nav class="pages" aria-label="Pages">
+    <nav class="pages segments small" aria-label="Pages">
       <RouterLink
         v-for="l in links"
         :key="l.text"
-        class="nav"
         :class="{ current: l.current }"
         :aria-current="l.current ? 'page' : undefined"
         :to="l.to"
@@ -66,58 +65,13 @@ const links = computed(() => {
   font-weight: 600;
 }
 
-.pages {
-  display: flex;
-}
-
-/* The page links, styled like a small BaseToggle: joined segments, the current one filled. */
-.nav {
-  position: relative;
-  padding: 0.35rem 0.75rem;
-  border: 1px solid var(--color-border);
-  background: var(--color-background-soft);
-  color: var(--color-text);
-  font-size: var(--text-sm);
-  text-align: center;
-  text-decoration: none;
-}
-
-.nav + .nav {
-  border-left: 0;
-}
-
-.nav:first-child {
-  border-radius: 6px 0 0 6px;
-}
-
-.nav:last-child {
-  border-radius: 0 6px 6px 0;
-}
-
-.nav:hover {
-  background: var(--color-background-mute);
-}
-
-.nav:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
-  z-index: 1;
-}
-
-/* The page being shown. */
-.nav.current {
-  background: var(--color-primary);
-  color: #fff;
-  font-weight: 600;
-}
-
 /* Phones: the page links take the full width under the title, in equal segments. */
 @media (max-width: 640px) {
   .pages {
     width: 100%;
   }
 
-  .nav {
+  .pages a {
     flex: 1;
   }
 }

@@ -15,7 +15,7 @@ const tooltip = computed(() =>
   [
     formatSlug(props.member.species),
     `Lv ${props.member.level}`,
-    ...(types.value.length ? [types.value.map((t) => formatSlug(t.name)).join(' / ')] : []),
+    ...(types.value.length ? [types.value.map(formatSlug).join(' / ')] : []),
   ].join(' · '),
 )
 </script>

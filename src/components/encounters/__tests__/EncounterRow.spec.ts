@@ -11,9 +11,9 @@ import { useSettingsStore } from '@/stores/settings'
 import { useShareStore } from '@/stores/share'
 import { mdiPackageVariant, mdiSkull } from '@mdi/js'
 
-const TYPES: Record<number, { name: string; id: number }[]> = {
-  504: [{ name: 'normal', id: 1 }],
-  509: [{ name: 'dark', id: 17 }],
+const TYPES: Record<number, string[]> = {
+  504: ['normal'],
+  509: ['dark'],
 }
 
 vi.mock('@/api/pokeapi', async (importOriginal) => {

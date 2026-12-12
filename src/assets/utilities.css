@@ -14,6 +14,15 @@
   color: var(--color-error);
 }
 
+.error.small {
+  font-size: var(--text-sm);
+}
+
+/* "Nothing here" text. */
+p.empty {
+  opacity: 0.7;
+}
+
 /* De-emphasised secondary text. */
 .muted {
   opacity: 0.6;
@@ -49,4 +58,81 @@
   background: var(--color-background-soft);
   color: var(--color-text);
   font: inherit;
+}
+
+/* Small sprites: scaled without blurring. */
+.pixelated {
+  image-rendering: pixelated;
+}
+
+/* Rounded outline around a short status. Set its `border-color`. */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.15rem 0.6rem;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-text);
+  font-family: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+/* Red dot before a problem. */
+.dot {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: var(--color-error);
+}
+
+/* Joined buttons, one of them picked: BaseToggle's options (radios) and the page links. */
+.segments {
+  display: flex;
+}
+
+.segments > * {
+  position: relative;
+  padding: 0.45rem 0.75rem;
+  border: 1px solid var(--color-border);
+  background: var(--color-background-soft);
+  color: var(--color-text);
+  text-align: center;
+}
+
+.segments.small > * {
+  padding-block: 0.35rem;
+  font-size: var(--text-sm);
+}
+
+.segments > * + * {
+  border-left: 0;
+}
+
+.segments > :first-child {
+  border-radius: 6px 0 0 6px;
+}
+
+.segments > :last-child {
+  border-radius: 0 6px 6px 0;
+}
+
+.segments > :hover {
+  background: var(--color-background-mute);
+}
+
+.segments > .current,
+.segments > :has(input:checked) {
+  background: var(--picked, var(--color-primary));
+  color: #fff;
+  font-weight: 600;
+}
+
+.segments > :focus-visible,
+.segments > :has(input:focus-visible) {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+  z-index: 1;
 }

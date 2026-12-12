@@ -8,6 +8,7 @@ import { useEncountersStore } from '@/stores/encounters'
 import { useSettingsStore, type TeamRanking } from '@/stores/settings'
 import { useShareStore } from '@/stores/share'
 import BaseButton from '../../base/BaseButton.vue'
+import { plural } from '@/utils/text'
 import BaseDialog from '../../base/BaseDialog.vue'
 import BaseToggle from '../../base/BaseToggle.vue'
 import TypeChips from '../../TypeChips.vue'
@@ -119,8 +120,6 @@ const isCurrent = (slugs: string[]) => [...slugs].sort().join('|') === partyKey.
 const monsOf = (slug: string) =>
   settings.players.map((i) => store.get(slug)?.players[i] ?? null).filter((p) => !!p)
 
-const typeChip = (type: string | undefined) => (type ? [{ name: type, id: 0 }] : [])
-
 function useTeam(slugs: string[]) {
   store.setParty(slugs)
   emit('close')
@@ -146,7 +145,7 @@ function useTeam(slugs: string[]) {
     <template v-else>
       <p class="summary">
         <strong>{{ countText }}</strong> valid {{ result.size }}-{{ unit }}
-        {{ result.count === 1 ? 'team' : 'teams' }}, no repeated primary types
+        {{ plural(result.count, 'team') }}, no repeated primary types
         <span class="ranking"> · ranked by {{ rankingSummary }} </span>
       </p>
       <p v-if="coverage && typesFailed" class="hint">
@@ -166,13 +165,14 @@ function useTeam(slugs: string[]) {
             >
               <span v-for="(p, i) in monsOf(slug)" :key="i" class="mon">
                 <img
+                  class="pixelated"
                   :src="iconUrl(p!.speciesId)"
                   :alt="formatSlug(p!.species)"
                   :title="formatSlug(p!.species)"
                   width="40"
                   height="30"
                 />
-                <TypeChips class="mon-type" :types="typeChip(p!.primaryType)" />
+                <TypeChips class="mon-type" :types="p.primaryType ? [p.primaryType] : []" />
               </span>
             </li>
           </ul>
@@ -208,10 +208,6 @@ function useTeam(slugs: string[]) {
   font-size: var(--text-xs);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-}
-
-.empty {
-  opacity: 0.7;
 }
 
 /* Only the teams scroll, not the dialog around them. */
@@ -280,10 +276,6 @@ function useTeam(slugs: string[]) {
   display: flex;
   align-items: center;
   gap: 0.15rem;
-}
-
-.mon img {
-  image-rendering: pixelated;
 }
 
 /* Room for the widest type ("Fighting"), so every pair is the same width and they line up. */

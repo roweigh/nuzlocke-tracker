@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { formatSlug } from '@/api/pokeapi'
 import { useFullTypes } from '@/composables/useFullTypes'
 import {
   defensiveCoverage,
@@ -12,6 +11,8 @@ import {
 import { TYPES } from '@/data/typeChart'
 import { useEncountersStore } from '@/stores/encounters'
 import { useSettingsStore } from '@/stores/settings'
+import { pokemonName } from '@/utils/names'
+import { plural } from '@/utils/text'
 import BaseDialog from '../base/BaseDialog.vue'
 import BaseToggle from '../base/BaseToggle.vue'
 import TypeChips from '../TypeChips.vue'
@@ -28,26 +29,21 @@ const settings = useSettingsStore()
 
 /** Each player's team ("Your team" when it's just you; "Roy's team" in a soul link). */
 const groups = computed(() =>
-  settings.players.map((player) => {
-    const subject = settings.soulLink ? `${settings.displayName(player)}'s team` : 'Your team'
-    return {
-      key: String(player),
-      label: subject,
-      subject,
-      mons: store.partyMembers
-        .map(({ encounter }) => ({ nickname: encounter.nickname, mon: encounter.players[player] }))
-        .filter((m) => !!m.mon),
-    }
-  }),
+  settings.players.map((player) => ({
+    value: String(player),
+    label: settings.soulLink ? `${settings.displayName(player)}'s team` : 'Your team',
+    mons: store.partyMembers
+      .map(({ encounter }) => ({ nickname: encounter.nickname, mon: encounter.players[player] }))
+      .filter((m) => !!m.mon),
+  })),
 )
 
-const selectedKey = ref(groups.value[0]!.key)
+const selectedKey = ref(groups.value[0]!.value)
 const group = computed(
-  () => groups.value.find((g) => g.key === selectedKey.value) ?? groups.value[0]!,
+  () => groups.value.find((g) => g.value === selectedKey.value) ?? groups.value[0]!,
 )
 /** Mid-sentence: "your team", "Roy's team". */
-const subjectInText = computed(() => group.value.subject.replace(/^Your/, 'your'))
-const options = computed(() => groups.value.map((g) => ({ value: g.key, label: g.label })))
+const subjectInText = computed(() => group.value.label.replace(/^Your/, 'your'))
 
 const speciesIds = computed(() => [
   ...new Set(groups.value.flatMap((g) => g.mons.map((m) => m.mon!.speciesId))),
@@ -58,7 +54,7 @@ const { typesOf, loading, failed } = useFullTypes(speciesIds)
 const known = computed(() =>
   group.value.mons
     .map(({ nickname, mon }) => ({
-      name: nickname || formatSlug(mon!.species),
+      name: pokemonName(mon!.species, nickname),
       types: typesOf(mon!.speciesId) ?? [],
     }))
     .filter((m) => m.types.length),
@@ -99,18 +95,16 @@ function title(names: string[], immune: string[] = []) {
     .filter(Boolean)
     .join('\n')
 }
-
-const chip = (name: string) => [{ name, id: 0 }]
 </script>
 
 <template>
   <BaseDialog title="Defensive coverage" width="46rem" scroll-content @close="emit('close')">
     <BaseToggle
-      v-if="options.length > 1"
+      v-if="groups.length > 1"
       v-model="selectedKey"
       name="coverage-group"
       label="Show"
-      :options="options"
+      :options="groups"
       small
     />
 
@@ -120,8 +114,8 @@ const chip = (name: string) => [{ name, id: 0 }]
 
       <template v-else>
         <p class="summary">
-          {{ group.subject }} has <strong>no</strong> resistances for
-          <strong class="big">{{ unresisted }}</strong> {{ unresisted === 1 ? 'type' : 'types' }}
+          {{ group.label }} has <strong>no</strong> resistances for
+          <strong class="big">{{ unresisted }}</strong> {{ plural(unresisted, 'type') }}
         </p>
 
         <div class="chart" role="table" aria-label="Weaknesses and resistances by attacking type">
@@ -138,7 +132,7 @@ const chip = (name: string) => [{ name, id: 0 }]
               </span>
             </span>
             <span role="cell" class="mid">
-              <TypeChips :types="chip(type)" />
+              <TypeChips :types="[type]" />
             </span>
             <span role="cell" class="right" :title="title(cell.resist, cell.immune)">
               <span v-if="resisting(cell)" class="track">
@@ -152,14 +146,14 @@ const chip = (name: string) => [{ name, id: 0 }]
         <p v-if="stacked.length" class="advice wary">
           Be very wary of
           <template v-for="(t, i) in stacked" :key="t">
-            <TypeChips :types="chip(t)" />{{ separator(i, stacked.length, 'and') }}
+            <TypeChips :types="[t]" />{{ separator(i, stacked.length, 'and') }}
           </template>
           types.
         </p>
         <p v-if="suggestions.length" class="advice suggest">
           You should add some
           <template v-for="(t, i) in suggestions" :key="t">
-            <TypeChips :types="chip(t)" />{{ separator(i, suggestions.length, 'or') }}
+            <TypeChips :types="[t]" />{{ separator(i, suggestions.length, 'or') }}
           </template>
           types to {{ subjectInText }} to improve its coverage.
         </p>

@@ -227,7 +227,7 @@ describe('apply', () => {
     expect(stores.settings.runName).toBe('Shared run')
     expect(stores.settings.soulLink).toBe(false)
     expect(stores.attempts.activeId).toBe('run-2')
-    expect(stores.attempts.active.name).toBe('Second')
+    expect(stores.attempts.attempts[1]!.name).toBe('Second')
     expect(stores.encounters.get('route-1')).toEqual(pair)
     expect(Object.keys(stores.encounters.all).sort()).toEqual(['run-1', 'run-2']) // no "gone"
     expect(stores.progress.all).toEqual({ 'run-1': ['cheren'] })

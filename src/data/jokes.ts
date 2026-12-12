@@ -9,8 +9,8 @@ export interface JokeGif {
 }
 
 /**
- * Whose Pokémon fainting earns the "unlucky" GIF. Anyone else's gets the donkey GIF if it was a
- * legendary/mythical, or the sandwich GIF otherwise.
+ * Whose Pokémon fainting earns the "unlucky" GIF. Anyone else's gets the donkey GIF if it cost a
+ * legendary/mythical (see `culpritGif`), or the sandwich GIF otherwise.
  */
 export const UNLUCKY_PLAYER = 'Roweigh'
 
@@ -28,8 +28,9 @@ export function isUnluckyPlayer(playerName: string): boolean {
 }
 
 /**
- * The GIF for a fainted culprit: unlucky for Roweigh's Pokémon (even legendaries), donkey for
- * anyone else's legendary/mythical, sandwich otherwise.
+ * The GIF for a fainted culprit: unlucky for Roweigh's Pokémon (even legendaries). For anyone
+ * else's: donkey if it cost a legendary/mythical (their own, or Roweigh's linked one), sandwich
+ * otherwise.
  */
 export function culpritGif(playerName: string, legendary = false): JokeGif {
   if (isUnluckyPlayer(playerName)) return CULPRIT_GIFS.unlucky

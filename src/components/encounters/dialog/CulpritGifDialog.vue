@@ -31,6 +31,7 @@ const culpritPlayer = computed(() => settings.displayName(props.faintedBy))
 
 // Legendary/mythical check (PokéAPI species flags). Not needed for Roweigh, who always gets the
 // unlucky GIF; while it loads the GIF waits, so it doesn't flash the sandwich first.
+/** The death cost a legendary: the culprit's own, or Roweigh's that was linked to it. */
 const legendary = ref(false)
 const checking = ref(!isUnluckyPlayer(culpritPlayer.value))
 
@@ -42,17 +43,16 @@ const expectedFile = computed(() => `public/gifs/${gif.value.src.split('/').pop(
 
 onMounted(async () => {
   if (!checking.value) return
-  const p = props.encounter.players[props.faintedBy]
-  try {
-    if (p) {
-      const flags = await getSpeciesFlags(p.speciesId)
-      legendary.value = flags.legendary || flags.mythical
-    }
-  } catch {
-    // Unknown: treat as a regular Pokémon (sandwich).
-  } finally {
-    checking.value = false
-  }
+  const lost = settings.players
+    .filter((i) => i === props.faintedBy || isUnluckyPlayer(settings.displayName(i)))
+    .map((i) => props.encounter.players[i])
+    .filter((p) => !!p)
+  // A failed check counts as a regular Pokémon (sandwich), without affecting the other's.
+  const checks = await Promise.allSettled(lost.map((p) => getSpeciesFlags(p.speciesId)))
+  legendary.value = checks.some(
+    (c) => c.status === 'fulfilled' && (c.value.legendary || c.value.mythical),
+  )
+  checking.value = false
 })
 </script>
 

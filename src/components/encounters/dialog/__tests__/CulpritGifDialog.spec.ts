@@ -88,9 +88,31 @@ describe('CulpritGifDialog', () => {
     expect(src(wrapper)).toMatch(/\/gifs\/sandwich\.gif$/)
   })
 
+  it("shows the donkey when someone else's regular Pokémon takes Roweigh's legendary down", async () => {
+    const wrapper = await mountDialog(1, pair(['raikou', 243], ['patrat', 504]))
+    expect(wrapper.get('h3').text()).toBe("Sam's Patrat fainted.")
+    expect(src(wrapper)).toMatch(/\/gifs\/donkey\.gif$/)
+  })
+
+  it("still shows the donkey if only the culprit's own check fails", async () => {
+    vi.mocked(getSpeciesFlags).mockImplementation((id) =>
+      id === 243 ? Promise.resolve(FLAGS[243]!) : Promise.reject(new Error('offline')),
+    )
+    const wrapper = await mountDialog(1, pair(['raikou', 243], ['patrat', 504]))
+    expect(src(wrapper)).toMatch(/\/gifs\/donkey\.gif$/)
+  })
+
+  it("ignores a linked legendary that isn't Roweigh's", async () => {
+    useSettingsStore().playerNames = ['Alex', 'Sam']
+    const wrapper = await mountDialog(1, pair(['raikou', 243], ['patrat', 504]))
+    expect(src(wrapper)).toMatch(/\/gifs\/sandwich\.gif$/)
+  })
+
   it('waits for the check before showing a GIF, and falls back to sandwich if it fails', async () => {
-    let fail!: (e: Error) => void
-    vi.mocked(getSpeciesFlags).mockImplementation(() => new Promise((_, reject) => (fail = reject)))
+    const fails: ((e: Error) => void)[] = []
+    vi.mocked(getSpeciesFlags).mockImplementation(
+      () => new Promise((_, reject) => fails.push(reject)),
+    )
     const wrapper = mount(CulpritGifDialog, {
       props: { encounter: pair(['patrat', 504], ['raikou', 243]), faintedBy: 1 },
       global: { plugins: [pinia] },
@@ -99,7 +121,7 @@ describe('CulpritGifDialog', () => {
     expect(wrapper.find('img.gif').exists()).toBe(false)
     expect(wrapper.get('.gif.placeholder').text()).toBe('…')
 
-    fail(new Error('offline'))
+    fails.forEach((fail) => fail(new Error('offline')))
     await flushPromises()
     expect(src(wrapper)).toMatch(/\/gifs\/sandwich\.gif$/)
   })
